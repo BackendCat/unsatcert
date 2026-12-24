@@ -106,7 +106,8 @@ The tests that close or fill the output are about how the program behaves then. 
   slot of 24 bytes for each id up to the largest. Each step of a certificate can skip 2^24 variables (256 MB) or ids (384 MB). So a
   small file can use up memory: 43 bytes that name variable 100000000 take 1.5 GB. The largest variable that the program reads,
   2147483647, would take 32 GiB. The program also holds both files. Running out of memory or stack is an abort and not a verdict.
-  Time can grow with the square of a file's size, for example when long clauses are hinted again and again.
+  Time can grow with the square of a file's size, for example when long clauses are hinted again and again: a formula and
+  a certificate of 440 KB together, made for that, took 3 s.
 
 ## Building and the program
 
@@ -183,7 +184,9 @@ need `tsx`, git, make and a C and C++ compiler. `tests/check.sh` and `tests/muta
 
 The 7 certificates that are checked in have 192 changed copies, all different. The model rejects 171 and accepts 21, since a change
 does not always break a proof. `lrat-trim` accepts 15 of the 21. The other 6 are RAT steps of `parity-12` in which one resolvent is not
-named. In 25 copies the change makes the formula satisfiable, and all of them are rejected. LARGE
+named. In 25 copies the change makes the formula satisfiable, and all of them are rejected. With the 6
+large certificates that `regenerate.sh --large` makes, up to 22 MB, it is 372 copies of 13, 330 rejected and 42 accepted, 24 of them by
+`lrat-trim` too, and the other 18 are again RAT steps that do not name a resolvent.
 
 Checkers of LRAT differ in what they accept, also on correct refutations. These small cases show where. "All" is `lrat-trim
 --forward --no-trim`, which checks every addition, `cake_lpr` is at `2f20b14`, and `lrat-check` is the one of drat-trim at `2e3b2dc`:
@@ -206,13 +209,14 @@ certificate is accepted.
 
 ## Planted bugs
 
-`tests/mutants/patches/` has 27 small changes to the code, each of which makes the code wrong: a `scan` that calls a
-clause unit when two literals are open, a `follows` that says `Ok` when the hints run out, a RAT scan that skips the first
-clause, an `add_rat` that still promises entailment, a DIMACS reader that swaps the sign, lets a comment swallow the lines
-behind it, ignores the clause count or lets a stray carriage return through, a binary number that shifts too far, a `main` that exits with 0 on a refusal,
-stops at a short read or prints a verdict behind the reason of a refusal, and fifteen more. The proved build must fail on each,
-and it does: 16 stop at an open goal, and 11 because the proof written by hand no longer fits. The second kind is weaker evidence, since a harmless edit can also break
-a proof. `tests/mutants/lemmas.sh` does the same to six definitions of the specification.
+`tests/mutants/patches/` has 27 small changes to the code, each of which makes the code wrong: a `scan` that calls a clause unit
+when two literals are open, a `follows` that says `Ok` when the hints run out, a RAT scan that skips the first clause, an
+`add_rat` that still promises entailment, a DIMACS reader that swaps the sign, lets a comment swallow the lines behind it,
+ignores the clause count or lets a stray carriage return through, a binary number that shifts too far, a `main` that exits with
+0 on a refusal, stops at a short read or prints a verdict behind the reason of a refusal, and fifteen more. The proved build
+must fail on each, and it does: 16 stop at an open goal, and 11 because the proof written by hand no longer fits. The second
+kind is weaker evidence, since a harmless edit can also break a proof. `tests/mutants/lemmas.sh` does the same to six
+definitions of the specification.
 
     UNSATCERT_WORKSPACE=DIR tests/mutants/proved.sh      # DIR as above
 
