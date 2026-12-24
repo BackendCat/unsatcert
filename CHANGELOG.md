@@ -13,6 +13,8 @@
 - New `Literal::from_dimacs`, and the name `Formula` for `Vec<Clause>`.
 - `UnknownHint`, `HintNotUnit` and `Failure::Rejected` say which hint and which clause.
 - A clause with a literal and its negation is accepted without hints.
+- A formula with a carriage return that no line feed follows is refused, in comments too. Some programs end a line there.
+- The line of a refusal is proved to be one line of printable ASCII, so that no reason can look like a verdict.
 - The speed table is gone until it is measured again.
 
 From 0.1 to 0.2:

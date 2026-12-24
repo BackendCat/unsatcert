@@ -50,7 +50,7 @@ pub type Formula = Vec<Clause>;
 pub enum Rejection {
     /// The id is not above every id used before.
     IdNotIncreasing,
-    /// The id is more than 2^24 above the next one, or the checker has taken 2^64 - 1 steps.
+    /// The id is more than 2^24 above the next one, or the checker has propagated 2^64 - 2 times.
     TooManySkippedIds,
     /// The clause names a variable more than 2^24 above the next one, the first above all in the formula and in accepted steps.
     TooManySkippedVariables,

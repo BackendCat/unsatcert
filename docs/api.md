@@ -20,10 +20,18 @@ formula at most; that is proved in `checker/proofs/Claim.antt`.
 is a list of `a` id literals 0 hints 0 and `d` ids 0, and each number `x` is LEB128 of `2|x| + (x < 0)`.
 
 `Refusal` is `Formula(NotDimacs)`, `Certificate(NotLrat)` or `Proof(Failure)`. `NotLrat { offset }` is the byte of the certificate
-where reading stopped. `NotDimacs` says what is wrong:
+where reading stopped.
+
+The certificate readers take more than solvers write, and no guarantee needs them to be strict. In text, a comment may stand
+wherever a number may, a step may span lines, and `2 d99 0` is a deletion. In binary, the byte 01, a zero with the sign bit, is
+0 too, and a number takes nine bytes at most. The literal -2147483648 is read as "not x2147483648", although a formula's file
+cannot name that variable.
+
+`NotDimacs` says what is wrong:
 
 | `NotDimacs` | Cause |
 |---|---|
+| `StrayReturn` | a carriage return without a line feed behind it, in a comment too |
 | `NoHeader` | the first line that is not a comment is not `p cnf VARIABLES CLAUSES` |
 | `CountTooLarge` | a count in the header is above 2147483647 |
 | `WrongClauseCount` | the header gives another number of clauses |
@@ -35,7 +43,8 @@ where reading stopped. `NotDimacs` says what is wrong:
 ## From values
 
 `Literal { variable: u32, negated: bool }` can be written out. `Literal::from_dimacs(number: i32) -> Option<Literal>` takes `3`
-for x3 and `-3` for "not x3", and gives `None` for 0 only. A `Clause` is a `Vec<Literal>`, and a `Formula` a `Vec<Clause>`.
+for x3 and `-3` for "not x3", and gives `None` for 0 only. Its clauses are `result ≡ None → number ≡ pos 0` and
+`(l : types.Literal) → result ≡ Some l → number ≡ specs.dimacs_number l`. A `Clause` is a `Vec<Literal>`, and a `Formula` a `Vec<Clause>`.
 
 | Call | Types | Clauses |
 |---|---|---|
@@ -48,20 +57,25 @@ for x3 and `-3` for "not x3", and gives `None` for 0 only. A `Clause` is a `Vec<
 | `is_refuted()` | `&self -> bool` | `result ≡ true → specs.Unsatisfiable self.now.formula` |
 
 A contract sees a `Checker` as a `Replay`: the formula it was given, and `implied`, whether each clause accepted so far follows
-from that formula. `implied` starts as true, and only a RAT step that `add_rat` accepts ends it. A program that never calls
-`add_rat` can therefore rely on `Entails` for each clause that `add` accepts. `is_refuted` means the same in both cases.
+from that formula. `implied` starts as true. A program that never calls `add_rat` can therefore rely on `Entails` for each clause
+that `add` accepts. `is_refuted` means the same in both cases. If `implied` is false, nothing is said: the clauses may still
+follow. In fact only a RAT step that `add_rat` accepts ends `implied`, but its clauses do not promise that. By them, a call that
+returns `Err` may end it too, so a proof cannot use `implied` behind any call of `add_rat`.
 That a step which is not accepted leaves its id free is tested (`accepts_a_step_again_under_the_id_of_a_rejected_one`), not
 proved. Every call returns and none panics, whatever the arguments.
 
 The first clauses of a formula have the ids 1, 2 and so on, in order. A step takes an id above every id used before, at most
-2^24 above the next one, and a clause may name new variables, at most 2^24 above the largest so far. The hints are ids of
+2^24 above the next one. It may name new variables, at most 2^24 above the next one, which is the first above all in the formula
+and in the accepted steps. Steps that were not accepted do not count, and neither does the order of literals. The hints are ids of
 stored clauses, in the order of propagation: each must have all its literals false but one, or all of them false (the
 conflict). Hints after the conflict are not looked at. A clause with a literal and its negation needs no hints.
 
 `add_rat` first does what `add` does. If the hints end without a conflict, it tries a RAT step on the first literal of the
 clause: for each stored clause with the negation of that literal, it joins the two without that negation and propagates again,
-through `hints` and then through the hints that `resolvents` has for this clause. Each has to end in a conflict. The order of
-`resolvents` does not matter, and a clause that needs no hints of its own can be left out.
+starting from what `hints` gave, through the hints that `resolvents` has for this clause. Each has to end in a conflict.
+`Resolvent { clause: usize, hints: Vec<usize> }` names a stored clause and its hints. A clause that needs no hints of its own can
+be left out. The first `Resolvent` for a clause counts and later ones for it are not looked at, so the order of `resolvents`
+matters only if a clause is there twice.
 
 `replay` goes through the steps in order, with `add_rat` for each `Step::Add`. It returns `Ok(())` as soon as the empty clause is
 derived, and does not look at later steps. `Step::Remove(id)` forgets a clause and counts as a step. An id that is not stored is
@@ -75,8 +89,8 @@ counting from 0 in `steps` and `id` from the step itself. All of them print with
 | `Rejection` | Printed as | Cause |
 |---|---|---|
 | `IdNotIncreasing` | a clause id does not increase | `id` is not above every id used |
-| `TooManySkippedIds` | a step skips too many ids | `id` is more than 2^24 above the next one, or the checker has taken 2^64 - 1 propagations |
-| `TooManySkippedVariables` | a step skips too many variables | a variable more than 2^24 above the largest so far |
+| `TooManySkippedIds` | a step skips too many ids | `id` is more than 2^24 above the next one, or the checker has propagated 2^64 - 2 times |
+| `TooManySkippedVariables` | a step skips too many variables | a variable more than 2^24 above the next one |
 | `UnknownHint { hint }` | the hint 7 names no stored clause | a hint 0, a removed id, an id not yet added |
 | `HintNotUnit { hint }` | the hint 7 is not unit | the hinted clause has two literals that are not false |
 | `NoConflict` | the hints end without a conflict | the hints ran out; from `add_rat`, only for the empty clause |

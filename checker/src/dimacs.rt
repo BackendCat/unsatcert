@@ -1,7 +1,6 @@
 //! Reads a formula in DIMACS text, byte after byte. `specs/Dimacs.antt` says what such a text describes.
 
-ghost {
-    from Rattle.unsatcert.specs.Dimacs use Dimacs, ends, has_stray_return, literal, number, symbol };
+ghost { from Rattle.unsatcert.specs.Dimacs use Dimacs, ends, has_stray_return, literal, number, symbol };
 ghost {
     from Rattle.unsatcert.specs.Reading use end_line, finish, header, on_telling_word, on_word, without_return
 };

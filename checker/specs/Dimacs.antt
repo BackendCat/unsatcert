@@ -8,8 +8,8 @@
 --   -1 0
 --
 -- Lines end with byte 10, or with 13 and 10. A 13 without a 10 behind it stands nowhere, not even in a comment: some
--- programs end a line there and others do not. Words are separated by spaces and tabs. Blank lines and comments say nothing.
--- The first other line is `p cnf VARIABLES CLAUSES`. The words after that line are the clauses one after another: the
+-- programs end a line there and others do not. Any other byte may stand in a comment, and only 10 ends it. Words are
+-- separated by spaces and tabs. Blank lines and comments say nothing. The first other line is `p cnf VARIABLES CLAUSES`. The words after that line are the clauses one after another: the
 -- literals of a clause, as signed decimal numbers, and then a 0. Line ends inside or between clauses mean nothing.
 -- CLAUSES is the number of clauses, and no variable is above VARIABLES.
 from Prim.Native.Nat use suc, zero, ℕ, ◌*◌, ◌+◌, ◌-◌
