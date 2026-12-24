@@ -121,7 +121,7 @@ Two short files say what these words mean: `Unsatisfiable` in [`checker/specs/Li
 
 The certificate readers are proved to return without a panic, but not to read right, because `replay` is proved for any steps at all: a misread certificate can lose a verdict and never make one.
 
-The promise ends at `verify`. That the command passes the bytes of the two files to it, and prints what it answered, is tested and not proved.
+The command has a proof of its own: it writes `s VERIFIED`, and exits with 0, only after it has read the file that its first argument names from beginning to end, and only if no assignment satisfies the formula in those bytes. [`cli/specs/Lib.antt`](cli/specs/Lib.antt) says it exactly. That it finishes, and that it gives the right reason for a refusal, is tested and not proved.
 
 ## Limits
 

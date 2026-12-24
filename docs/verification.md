@@ -43,15 +43,20 @@ every step fails with `TooManySkippedIds`, which no certificate comes near.
 says so: `result ≡ true → Entails premises [ conclusion ]`.
 
 The proved build of `checker/`, `example/` and `cli/` passes with no axiom, no `unproved` module and no `partial`
-function; `checker/` and `example/` are `#![total]`. `cli/` is proved safe as a program, with `main` and its two printing
-helpers, `print` and `give_up`, marked `#[unconfined]` because they read files and write.
+function in the library; `checker/` and `example/` are `#![total]`.
+
+`main` in `cli/` has two clauses over the log of its system calls, and `cli/specs/Lib.antt` defines their words. `Judging` lists
+the calls that it may make: open the file that the first argument names, open the one that the second names, read, close, write to
+standard error, and write to standard output either a line that begins with `s NOT VERIFIED: ` or `s VERIFIED`. The last is
+allowed only if `IsRefuted` holds: the formula's file was opened and read without a failure until a read gave no byte, which is the
+end of the file, and the bytes that the reads gave are an `UnsatisfiableText`. If the program returns 0, `IsRefuted` holds at the end too.
 
 ## What the proofs rest on
 
 The theorem holds if these are right: `checker/specs/Dimacs.antt`, `checker/specs/Lib.antt` and the clauses above; the AnTT
 checker with its native extension `nat`; Rattle's front end (the translation of source to its intermediate form is not
 verified), its logic and library contracts; the compiler executable, which is not itself verified; the model of x86
-and Linux; Bazel and its rules. For the command-line program also its `main`. Upstream calls Rattle a
+and Linux; Bazel and its rules. For the command-line program also `cli/specs/Lib.antt`. Upstream calls Rattle a
 research preview and says that it is not security audited. Its `rattle/docs/THREAT_MODEL.md` says of the front end: "The
 front end's correctness is best effort, and it silently miscompiles some programs, for example by picking a different
 method than you would expect. These programs can still be verified, since the proof describes the MIR that the front end
@@ -59,8 +64,10 @@ produced rather than the source as you read it."
 
 ## Outside the theorems
 
-- `main` of the command-line program. The promise ends at `verify`: that the program passes the bytes of the files you named, and
-  prints `s VERIFIED` only for `Ok`, is about sixty lines that are tested and not proved.
+- What else the command-line program does. That it ends, that it says `s NOT VERIFIED` with the right reason, and that status 0 comes
+  only after the whole line was written, is tested and not proved. A write may also be cut short, so a part of the line `s VERIFIED`
+  can be the last output of a run that exits with 2. If another program changes the formula's file while it is read, the verdict is
+  about the bytes that the reads gave.
 - The LRAT readers, text and binary. They are proved to return without a panic, not to read right. No theorem needs it,
   because `replay` is proved for any steps: a reader that is wrong can lose a verdict and never make one. That also covers how
   the two forms are told apart. The text reader lets a step span lines, which the reference model of the tests does not.
@@ -164,12 +171,13 @@ certificate is accepted.
 
 ## Planted bugs
 
-`tests/mutants/patches/` has 18 small changes to the code, each of which makes the code wrong: a `scan` that calls a clause unit
-when two literals are open, a `follows` that says `Ok` when the hints run out, a RAT scan that skips the first clause, an `add_rat`
-that still promises entailment, a DIMACS reader that swaps the sign, lets a comment swallow the lines behind it or ignores the
-clause count, a binary number that shifts too far, and ten more. The proved build must fail on each, and it does: 14 stop at an
-open goal, and 4 because the proof written by hand no longer fits. The second kind is weaker evidence, since a harmless edit can
-also break a proof. `tests/mutants/lemmas.sh` does the same to five definitions of the specification.
+`tests/mutants/patches/` has 23 small changes to the code, each of which makes the code wrong: a `scan` that calls a
+clause unit when two literals are open, a `follows` that says `Ok` when the hints run out, a RAT scan that skips the first
+clause, an `add_rat` that still promises entailment, a DIMACS reader that swaps the sign, lets a comment swallow the lines
+behind it or ignores the clause count, a binary number that shifts too far, a `main` that exits with 0 on a refusal or
+stops at a short read, and thirteen more. The proved build must fail on each, and it does: 15 stop at an open goal, and 8
+because the proof written by hand no longer fits. The second kind is weaker evidence, since a harmless edit can also break
+a proof. `tests/mutants/lemmas.sh` does the same to five definitions of the specification.
 
     UNSATCERT_WORKSPACE=DIR tests/mutants/proved.sh      # DIR as above
 
@@ -181,7 +189,7 @@ also break a proof. `tests/mutants/lemmas.sh` does the same to five definitions 
   `unsatcert/types.antt` is written by hand: it stands in for the types that the compiler generates from `src/`. The
   proved build does not read it.
 - `example/` -- `follows_from`, a small use of `check` with a theorem of its own.
-- `cli/` -- the command-line program, a `main` around `verify`.
+- `cli/` -- the command-line program, a `main` around `verify`, with `specs/` and `proofs/` of its own.
 - `tests/` -- as above.
 
 ## Related work

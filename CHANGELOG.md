@@ -5,6 +5,8 @@
 - New `verify(formula, certificate)`: from the bytes of a DIMACS file and of an LRAT certificate to `Ok`, which is proved to mean
   that the file describes a formula that no assignment satisfies. What a DIMACS file says is defined in `checker/specs/Dimacs.antt`.
 - `read_dimacs` and `read_lrat` moved from the program into the library, and `read_dimacs` is proved to read what the file says.
+- The program is proved to write `s VERIFIED`, and to exit with 0, only if it read the whole of the file that its first argument
+  names and no assignment satisfies the formula in it. `cli/specs/Lib.antt` says what that means.
 - Binary LRAT, which CaDiCaL writes by default, is read and told from text by its first byte.
 - RAT steps are accepted, and steps may name new variables: `Checker::add_rat`, `Resolvent`, `Step::Add { resolvents, .. }`. `replay`,
   `check` and `is_refuted` promise the same as before.
