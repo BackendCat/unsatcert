@@ -2,6 +2,7 @@
 
 Check that a SAT solver was right to say "unsatisfiable": a Rattle library and a command that replay its LRAT certificate against the DIMACS file of the formula. In a proved build, `Ok` from `verify` is proved to mean that the bytes of that file describe a formula that no assignment satisfies.
 
+[![proved build](https://github.com/BackendCat/unsatcert/actions/workflows/proved.yml/badge.svg)](https://github.com/BackendCat/unsatcert/actions/workflows/proved.yml)
 [![Rattle at commit 3237c14](https://img.shields.io/badge/Rattle-3237c14-5cc8b8)](https://github.com/anthropics/rattle/tree/3237c1496bb7566637d2bacf51c67d8c984d4e56)
 [![platform: x86-64 Linux](https://img.shields.io/badge/platform-x86--64%20Linux-e9a93c)](#limits)
 [![license: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
