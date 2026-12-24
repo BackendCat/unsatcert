@@ -1,0 +1,177 @@
+-- The lemma chain from correctly used hints to "unsatisfiable". It cites no goal of the program.
+from Prim.Native.Nat use suc, zero, ℕ
+from std.Bool use Bool, cond, false, false≢true, not, true, ◌&&◌, ◌||◌
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Option use Option, none, some
+from std.Logic use inl, inr, ◌⊎◌
+from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+from native.List use get_elem?, length, set
+from native.Bool use eqb, eqb-eq-true_iff
+from Rattle.unsatcert.specs use
+  Agrees, AllEntailed, AllFalse, AllFalseBut, Assignment, Clause, Entails, Forced, Formula, Unsatisfiable, Values,
+  assign, clause_holds, formula_holds, literal_holds
+from Rattle.unsatcert.types use Literal
+
+pub false_literal : (values : Values) (a : Assignment) (l : Literal) → Agrees values a →
+  values l.variable ≡ some l.negated → literal_holds a l ≡ false
+false_literal values a l agrees recorded = split l.negated (agrees l.variable l.negated recorded)
+  where
+    split : (n : Bool) → a l.variable ≡ n → cond n (not (a l.variable)) (a l.variable) ≡ false
+    split true e = ap not e
+    split false e = e
+
+pub conflict : (values : Values) (a : Assignment) (c : Clause) → Agrees values a →
+  AllFalse values c → clause_holds a c ≡ false
+conflict values a [] agrees _ = refl
+conflict values a (l ∷ rest) agrees all =
+  let head = false_literal values a l agrees all.0 in
+  let tail = conflict values a rest agrees all.1 in
+  grind_qf only (head, tail)
+
+or_true : (x y : Bool) → (x || y) ≡ true → (x ≡ true) ⊎ (y ≡ true)
+or_true true _ _ = inl refl
+or_true false _ e = inr e
+
+pub unit : (values : Values) (a : Assignment) (u : Literal) (c : Clause) → Agrees values a →
+  AllFalseBut values u c → clause_holds a c ≡ true → literal_holds a u ≡ true
+unit values a u [] _ _ holds = absurd (false≢true holds)
+unit values a u (l ∷ rest) agrees all holds =
+  elim (or_true (literal_holds a l) (clause_holds a rest) holds) [
+    inl here ↦ elim all.0 [
+      inl recorded ↦ absurd (false≢true (sym (false_literal values a l agrees recorded) ∙ here))
+    | inr same ↦ sym (ap (literal_holds a) same) ∙ here ]
+  | inr later ↦ unit values a u rest agrees all.1 later ]
+
+-- A true literal fixes its variable; a false literal fixes it the other way.
+pub value_of_true : (a : Assignment) (l : Literal) → literal_holds a l ≡ true → a l.variable ≡ not l.negated
+value_of_true a l = split l.negated (a l.variable)
+  where
+    split : (n x : Bool) → cond n (not x) x ≡ true → x ≡ not n
+    split true true e = absurd (false≢true e)
+    split true false _ = refl
+    split false x e = e
+
+pub value_of_false : (a : Assignment) (l : Literal) → literal_holds a l ≡ false → a l.variable ≡ l.negated
+value_of_false a l = split l.negated (a l.variable)
+  where
+    split : (n x : Bool) → cond n (not x) x ≡ false → x ≡ n
+    split true true _ = refl
+    split true false e = absurd (false≢true (sym e))
+    split false x e = e
+
+some_same : {A : Type 0} {x y : A} → some x ≡ some y → x ≡ y
+some_same e = grind only e
+
+pub agrees_assign : (values : Values) (a : Assignment) (v : ℕ) (b : Bool) →
+  Agrees values a → a v ≡ b → Agrees (assign values v b) a
+agrees_assign values a v b agrees fixed w x = go (eqb w v) refl
+  where
+    go : (t : Bool) → eqb w v ≡ t → cond t (some b) (values w) ≡ some x → a w ≡ x
+    go true same found = ap a ((eqb-eq-true_iff w v).0 same) ∙ fixed ∙ some_same found
+    go false _ found = agrees w x found
+
+pub derive_unit : (formula : Formula) (candidate stored : Clause) (values : Values) (u : Literal) →
+  Entails formula stored → Forced formula candidate values → AllFalseBut values u stored →
+  Forced formula candidate (assign values u.variable (not u.negated))
+derive_unit formula candidate stored values u entailed forced all a sat falsified =
+  agrees_assign values a u.variable (not u.negated) (forced a sat falsified)
+    (value_of_true a u (unit values a u stored (forced a sat falsified) all (entailed a sat)))
+
+pub derive_conflict : (formula : Formula) (candidate stored : Clause) (values : Values) →
+  Entails formula stored → Forced formula candidate values → AllFalse values stored →
+  Entails formula candidate
+derive_conflict formula candidate stored values entailed forced all a sat = go (clause_holds a candidate) refl
+  where
+    go : (t : Bool) → clause_holds a candidate ≡ t → t ≡ true
+    go true _ = refl
+    go false falsified = absurd (false≢true
+      (sym (conflict values a stored (forced a sat falsified) all) ∙ entailed a sat))
+
+pub refuted : (formula : Formula) → Entails formula [] → Unsatisfiable formula
+refuted formula entailed a = go (formula_holds a formula) refl
+  where
+    go : (t : Bool) → formula_holds a formula ≡ t → t ≡ false
+    go false _ = refl
+    go true sat = sym (entailed a sat)
+
+and_left : (x y : Bool) → (x && y) ≡ true → x ≡ true
+and_left true _ _ = refl
+and_left false _ e = e
+
+and_right : (x y : Bool) → (x && y) ≡ true → y ≡ true
+and_right true _ e = e
+and_right false _ e = absurd (false≢true e)
+
+-- The store.
+
+or_false : (x y : Bool) → (x || y) ≡ false → (x ≡ false) × (y ≡ false)
+or_false true _ e = absurd (false≢true (sym e))
+or_false false _ e = (refl, e)
+
+pub store_empty : (formula : Formula) → AllEntailed formula []
+store_empty formula i c found = absurd (grind only found)
+
+pub store_push : (formula : Formula) (slots : List (Option Clause)) (c : Clause) →
+  AllEntailed formula slots → Entails formula c → AllEntailed formula (slots ++ [ some c ])
+store_push formula slots c old new i d found = place slots i old found
+  where
+    place : (slots : List (Option Clause)) (i : ℕ) → AllEntailed formula slots →
+      get_elem? (slots ++ [ some c ]) i ≡ some (some d) → Entails formula d
+    place [] zero _ found = let same : c ≡ d = grind only found in subst (Entails formula) same new
+    place [] (suc i) _ found = absurd (grind only found)
+    place (s ∷ rest) zero old found = old zero d (grind only found)
+    place (s ∷ rest) (suc i) old found =
+      place rest i (λ j e at. old (suc j) e (grind only at)) (grind only found)
+
+pub store_clear : (formula : Formula) (slots : List (Option Clause)) (i : ℕ) →
+  AllEntailed formula slots → AllEntailed formula (set slots i none)
+store_clear formula [] zero old j d found = absurd (grind only found)
+store_clear formula [] (suc i) old j d found = absurd (grind only found)
+store_clear formula (s ∷ rest) zero old zero d found = absurd (grind only found)
+store_clear formula (s ∷ rest) zero old (suc j) d found = old (suc j) d (grind only found)
+store_clear formula (s ∷ rest) (suc i) old zero d found = old zero d (grind only found)
+store_clear formula (s ∷ rest) (suc i) old (suc j) d found =
+  store_clear formula rest i (λ k e at. old (suc k) e (grind only at)) j d (grind only found)
+
+pub store_gap : (formula : Formula) (slots : List (Option Clause)) →
+  AllEntailed formula slots → AllEntailed formula (slots ++ [ none ])
+store_gap formula [] old zero d found = absurd (grind only found)
+store_gap formula [] old (suc i) d found = absurd (grind only found)
+store_gap formula (s ∷ rest) old zero d found = old zero d (grind only found)
+store_gap formula (s ∷ rest) old (suc i) d found =
+  store_gap formula rest (λ j e at. old (suc j) e (grind only at)) i d (grind only found)
+
+pub store_set : (formula : Formula) (slots : List (Option Clause)) (i : ℕ) (c : Clause) →
+  AllEntailed formula slots → Entails formula c → AllEntailed formula (set slots i (some c))
+store_set formula [] zero c old new j d found = absurd (grind only found)
+store_set formula [] (suc i) c old new j d found = absurd (grind only found)
+store_set formula (s ∷ rest) zero c old new zero d found =
+  let same : c ≡ d = grind only found in subst (Entails formula) same new
+store_set formula (s ∷ rest) zero c old new (suc j) d found = old (suc j) d (grind only found)
+store_set formula (s ∷ rest) (suc i) c old new zero d found = old zero d (grind only found)
+store_set formula (s ∷ rest) (suc i) c old new (suc j) d found =
+  store_set formula rest i c (λ k e at. old (suc k) e (grind only at)) new j d (grind only found)
+
+-- Loops carry "what is left follows from the whole", so no index and no prefix appears.
+
+pub formula_head : (formula : Formula) (c : Clause) (rest : Formula) →
+  ((a : Assignment) → formula_holds a formula ≡ true → formula_holds a (c ∷ rest) ≡ true) →
+  Entails formula c × ((a : Assignment) → formula_holds a formula ≡ true → formula_holds a rest ≡ true)
+formula_head formula c rest left =
+  (λ a sat. and_left (clause_holds a c) (formula_holds a rest) (left a sat),
+   λ a sat. and_right (clause_holds a c) (formula_holds a rest) (left a sat))
+
+pub candidate_head : (formula : Formula) (candidate : Clause) (values : Values) (l : Literal) (rest : Clause) →
+  ((a : Assignment) → clause_holds a candidate ≡ false → clause_holds a (l ∷ rest) ≡ false) →
+  Forced formula candidate values →
+  Forced formula candidate (assign values l.variable l.negated)
+    × ((a : Assignment) → clause_holds a candidate ≡ false → clause_holds a rest ≡ false)
+candidate_head formula candidate values l rest left forced =
+  (λ a sat falsified. agrees_assign values a l.variable l.negated (forced a sat falsified)
+     (value_of_false a l (or_false (literal_holds a l) (clause_holds a rest) (left a falsified)).0),
+   λ a falsified. (or_false (literal_holds a l) (clause_holds a rest) (left a falsified)).1)
+
+-- The code finds the empty clause by its length.
+pub entails_empty : (formula : Formula) (c : Clause) → length c ≡ 0 → Entails formula c → Entails formula []
+entails_empty _ [] _ entailed = entailed
+entails_empty _ (l ∷ rest) empty _ = absurd (grind only empty)

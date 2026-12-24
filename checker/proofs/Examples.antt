@@ -1,0 +1,34 @@
+-- The specification says neither "always" nor "never".
+
+from Prim.Native.Nat use ◌+◌, ◌≤◌
+from native.List use length
+from std.Bool use Bool, false, false≢true, true
+from std.List use List, [], ◌∷◌
+from std.Option use Option, none, some
+from std.Path use refl, sym, ◌≡◌
+
+from Rattle.unsatcert.specs use AllEntailed, Clause, Formula, Unsatisfiable, formula_holds
+
+abbrev pub contradiction : Formula
+contradiction = [ [ record { variable = 1; negated = false } ], [ record { variable = 1; negated = true } ] ]
+
+pub contradiction_is_unsatisfiable : Unsatisfiable contradiction
+contradiction_is_unsatisfiable a = split (a 1)
+  where
+    split : (x : Bool) → formula_holds (λ _. x) contradiction ≡ false
+    split true = refl
+    split false = refl
+
+pub empty_formula_is_satisfiable : Unsatisfiable [] → ⊥
+empty_formula_is_satisfiable claim = false≢true (sym (claim (λ _. true)))
+
+-- A loop invariant that bounds only the length of the store lets an unentailed clause through. For the satisfiable formula
+-- `[[x1]]`, the store `[none, some []]` meets the length bounds of `add`'s loop, yet `AllEntailed` is false of it.
+abbrev unentailed_slots : List (Option Clause)
+unentailed_slots = [ none, some [] ]
+
+pub length_bounds_hold_of_unentailed_store : (2 ≤ 2) × (length unentailed_slots ≤ 2 + 1) × (2 ≤ length unentailed_slots)
+length_bounds_hold_of_unentailed_store = (omega, omega, omega)
+
+pub unentailed_store_is_not_all_entailed : AllEntailed [ [ record { variable = 1; negated = false } ] ] unentailed_slots → ⊥
+unentailed_store_is_not_all_entailed all = false≢true (all 1 [] refl (λ _. true) refl)

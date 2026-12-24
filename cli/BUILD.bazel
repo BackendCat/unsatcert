@@ -1,0 +1,7 @@
+load("@rattle//bazel:rules.bzl", "rattle_binary")
+
+rattle_binary(
+    name = "unsatcert_cli",
+    deps = ["//checker:unsatcert", "@rattle//library/std"],
+    o3 = True,
+)

@@ -1,0 +1,86 @@
+//! Reads a formula in DIMACS text. The header `p cnf V C` must agree with the body: C clauses, no variable above V.
+
+use crate::tokens::{Token, Tokens};
+use unsatcert::{Clause, Literal};
+
+#[derive(Copy, Clone)]
+pub enum NotDimacs {
+    NoHeader,
+    CountTooLarge,
+    WrongClauseCount,
+    VariableAboveHeader,
+    OpenClause,
+    NotALiteral,
+    PercentLine,
+}
+
+pub fn read_formula(bytes: &[u8]) -> Result<Vec<Clause>, NotDimacs> {
+    let mut tokens = Tokens::new(bytes);
+    let (declared_variables, declared_clauses) = read_header(tokens.take_line())?;
+    let mut formula = Vec::new();
+    let mut clause = Vec::new();
+    loop {
+        match tokens.next() {
+            Token::End => break,
+            Token::Number(0) => formula.push(core::mem::take(&mut clause)),
+            Token::Number(value) => {
+                if value.unsigned_abs() > declared_variables {
+                    return Err(NotDimacs::VariableAboveHeader);
+                }
+                clause.push(literal_of(value).ok_or(NotDimacs::VariableAboveHeader)?);
+            }
+            Token::Percent => return Err(NotDimacs::PercentLine),
+            Token::Delete | Token::Bad => return Err(NotDimacs::NotALiteral),
+        }
+    }
+    if !clause.is_empty() {
+        return Err(NotDimacs::OpenClause);
+    }
+    if formula.len() as u64 != declared_clauses {
+        return Err(NotDimacs::WrongClauseCount);
+    }
+    Ok(formula)
+}
+
+/// The variable count and the clause count of a line that must read `p cnf V C`.
+fn read_header(line: &[u8]) -> Result<(u64, u64), NotDimacs> {
+    let mut words = Tokens::new(line);
+    if words.take_word() != b"p" || words.take_word() != b"cnf" {
+        return Err(NotDimacs::NoHeader);
+    }
+    let variables = read_count(words.take_word())?;
+    let clauses = read_count(words.take_word())?;
+    if !words.take_word().is_empty() {
+        return Err(NotDimacs::NoHeader);
+    }
+    Ok((variables, clauses))
+}
+
+fn read_count(word: &[u8]) -> Result<u64, NotDimacs> {
+    if word.is_empty() {
+        return Err(NotDimacs::NoHeader);
+    }
+    let mut count: u64 = 0;
+    for &byte in word {
+        if !byte.is_ascii_digit() {
+            return Err(NotDimacs::NoHeader);
+        }
+        count = count * 10 + (byte - b'0') as u64;
+        if count > MAX_COUNT {
+            return Err(NotDimacs::CountTooLarge);
+        }
+    }
+    Ok(count)
+}
+
+/// Solvers number variables with a signed 32-bit integer.
+const MAX_COUNT: u64 = i32::MAX as u64;
+
+/// A variable must fit `u32`, which the checker stores.
+pub fn literal_of(value: i64) -> Option<Literal> {
+    let variable = value.unsigned_abs();
+    if variable > u32::MAX as u64 {
+        return None;
+    }
+    Some(Literal { variable: variable as u32, negated: value < 0 })
+}

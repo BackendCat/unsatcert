@@ -1,0 +1,23 @@
+-- What the clauses of `Checker` give together, over any number of calls in any order. For one certificate read from the start,
+-- `check` in `src/lib.rt` says it of the code itself.
+
+from Prim.Native.Nat use suc, zero, ℕ
+from std.Bool use Bool, true
+from std.Path use subst, ◌∙◌, ◌≡◌
+
+from Rattle.unsatcert.specs use Formula, Unsatisfiable
+
+-- `new` makes the model the given formula, `add` and `remove` leave it as it is, and `is_refuted` answers true only for an
+-- unsatisfiable model: so a true answer after `n` calls is a true answer about the formula given to `new`.
+pub headline :
+  (formula : Formula) (model_after : ℕ → Formula)
+  → model_after zero ≡ formula
+  → ((calls : ℕ) → model_after (suc calls) ≡ model_after calls)
+  → (calls : ℕ) (answer : Bool)
+  → (answer ≡ true → Unsatisfiable (model_after calls))
+  → answer ≡ true → Unsatisfiable formula
+headline formula model_after made kept calls answer clause said = subst Unsatisfiable (back calls) (clause said)
+  where
+    back : (calls : ℕ) → model_after calls ≡ formula
+    back zero = made
+    back (suc calls) = kept calls ∙ back calls

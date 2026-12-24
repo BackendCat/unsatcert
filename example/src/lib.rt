@@ -1,0 +1,47 @@
+//! Asks whether a fact follows from others, by refuting them together with the fact's negation.
+
+#![targets("x86_64-linux")]
+#![total]
+
+ghost { from Rattle.unsatcert.specs use Entails };
+
+use unsatcert::{Clause, Literal, Step, check};
+
+/// `steps` is a certificate for the premises followed by one more clause, the negated conclusion.
+/// `true` is a proof that every assignment that satisfies the premises satisfies the conclusion.
+pub fn follows_from(premises: Vec<Clause>, conclusion: Literal, steps: Vec<Step>) -> bool
+    ensures { result ≡ true → Entails premises [ conclusion ] }
+{
+    let mut formula = premises;
+    formula.push(vec![Literal { variable: conclusion.variable, negated: !conclusion.negated }]);
+    check(formula, steps)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::follows_from;
+    use unsatcert::{Literal, Step, check};
+
+    #[test]
+    fn a_literal_and_its_negation_are_refuted()
+        panics_only_if { ⊤ }
+    {
+        let x = Literal { variable: 1, negated: false };
+        let not_x = Literal { variable: 1, negated: true };
+        let empty_clause = Step::Add { id: 3, clause: vec![], hints: vec![1, 2] };
+        assert!(check(vec![vec![x], vec![not_x]], vec![empty_clause]));
+    }
+
+    #[test]
+    fn the_second_fact_follows_from_the_first_and_the_implication()
+        panics_only_if { ⊤ }
+    {
+        let first = Literal { variable: 1, negated: false };
+        let not_first = Literal { variable: 1, negated: true };
+        let second = Literal { variable: 2, negated: false };
+        let refutation = || vec![Step::Add { id: 4, clause: vec![], hints: vec![1, 2, 3] }];
+
+        assert!(follows_from(vec![vec![first], vec![not_first, second]], second, refutation()));
+        assert!(!follows_from(vec![vec![not_first, second]], second, refutation()));
+    }
+}

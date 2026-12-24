@@ -1,0 +1,12 @@
+# replay says Ok for a certificate without a byte.
+--- a/cli/src/lrat.rt
++++ b/cli/src/lrat.rt
+@@ -20,7 +20,7 @@
+ {
+     let mut tokens = Tokens::new(bytes);
+     loop {
+-        if checker.is_refuted() {
++        if checker.is_refuted() || bytes.is_empty() {
+             return Ok(());
+         }
+         let id = match tokens.next() {

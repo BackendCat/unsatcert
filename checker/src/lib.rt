@@ -1,0 +1,241 @@
+//! Replays an LRAT certificate against a formula and tells whether it derives the empty clause.
+
+#![targets("x86_64-linux")]
+#![total]
+
+ghost { from native.List use set };
+
+use std::cell::Seen;
+use std::marker::Model;
+
+/// Ids that one step may skip. Each skipped id takes a slot.
+const MAX_SKIPPED_IDS: usize = 1 << 24;
+
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+pub struct Literal {
+    pub variable: u32,
+    pub negated: bool,
+}
+
+pub type Clause = Vec<Literal>;
+
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+pub enum Rejection {
+    IdNotIncreasing,
+    TooManySkippedIds,
+    UnknownVariable,
+    UnknownHint,
+    HintNotUnit,
+    NoConflict,
+}
+
+/// Replays a certificate against one formula. A contract sees a checker as that formula.
+#[derive(Drop)]
+pub struct Checker {
+    formula: Seen<Vec<Clause>>,
+    /// The clause with id `i` is in slot `i`. Slot 0 is always empty.
+    slots: Vec<Option<Clause>>,
+    /// The last step that gave each variable a value, and that value.
+    marks: Vec<(usize, bool)>,
+    refuted: bool,
+    ghost entailed: { specs.AllEntailed formula.1 slots },
+    ghost older: { specs.Older marks (length slots) },
+    ghost verdict: { refuted ≡ true → specs.Entails formula.1 [] },
+}
+
+impl Model for Checker {
+    ghost Value = { specs.Formula };
+    ghost Checker = { λ formula slots marks refuted. formula.1 };
+}
+
+impl Checker {
+    /// Gives the formula's clauses the ids 1, 2, and so on.
+    pub fn new(formula: Vec<Clause>) -> Checker
+        ensures { result ≡ formula }
+    {
+        let seen = Seen::of(&formula);
+        let mut slots = Vec::new();
+        slots.push(None);
+        let mut variable_count = 0;
+        let mut refuted = false;
+        for clause in formula {
+            refuted = refuted || clause.is_empty();
+            for literal in &clause {
+                if literal.variable as usize >= variable_count {
+                    variable_count = literal.variable as usize + 1;
+                }
+            }
+            slots.push(Some(clause));
+        }
+
+        let mut marks = Vec::new();
+        'fill: while marks.len() < variable_count {
+            marks.push((0, false));
+        }
+        Checker { formula: seen, slots, marks, refuted }
+    }
+
+    /// Adds a clause that unit propagation derives from the hinted ones, in their order.
+    /// An `Err` says only that this certificate step was not accepted, not that the formula is satisfiable.
+    pub fn add(&mut self, id: usize, clause: Clause, hints: &[usize]) -> Result<(), Rejection>
+        ensures unchanged { self.new ≡ self.old }
+        ensures derived { result ≡ Ok tt → specs.Entails self.old clause }
+    {
+        let next = self.slots.len();
+        if id < next {
+            return Err(Rejection::IdNotIncreasing);
+        }
+        if id - next > MAX_SKIPPED_IDS {
+            return Err(Rejection::TooManySkippedIds);
+        }
+        'reserve: while self.slots.len() <= id {
+            self.slots.push(None);
+        }
+
+        follows(&self.slots, &mut self.marks, id, &clause, hints)?;
+
+        self.refuted = self.refuted || clause.is_empty();
+        self.slots[id] = Some(clause);
+        Ok(())
+    }
+
+    /// Forgets a clause. An id that isn't there is ignored.
+    pub fn remove(&mut self, id: usize)
+        ensures { self.new ≡ self.old }
+    {
+        if id < self.slots.len() {
+            self.slots[id] = None;
+        }
+    }
+
+    /// Whether the empty clause was derived.
+    pub fn is_refuted(&self) -> bool
+        ensures { result ≡ true → specs.Unsatisfiable self.now }
+    {
+        self.refuted
+    }
+}
+
+#[derive(Clone, Drop, Debug, PartialEq, Eq)]
+pub enum Step {
+    Add { id: usize, clause: Clause, hints: Vec<usize> },
+    Remove(usize),
+}
+
+/// Replays a certificate in order, until the empty clause is derived or a step is not accepted. Later steps are not looked at.
+/// Whatever the steps are, `true` is a proof that the formula has no satisfying assignment.
+pub fn check(formula: Vec<Clause>, steps: Vec<Step>) -> bool
+    ensures { result ≡ true → specs.Unsatisfiable formula }
+{
+    let mut checker = Checker::new(formula);
+    for step in steps {
+        if checker.is_refuted() {
+            return true;
+        }
+        match step {
+            Step::Add { id, clause, hints } => {
+                if checker.add(id, clause, &hints).is_err() {
+                    return false;
+                }
+            }
+            Step::Remove(id) => checker.remove(id),
+        }
+    }
+    checker.is_refuted()
+}
+
+enum Scan {
+    Conflict,
+    Unit(Literal),
+    Open,
+}
+
+/// Whether this step recorded `literal` as false. Unknown variables have no value.
+fn is_false(marks: &[(usize, bool)], step: usize, literal: Literal) -> bool
+    ensures { result ≡ true → specs.is_false (specs.values_of marks.now step) literal }
+{
+    match marks.get(literal.variable as usize) {
+        Some(&(stamp, value)) => stamp == step && value == literal.negated,
+        None => false,
+    }
+}
+
+/// Sorts a clause by what the recorded values leave of it. Repeats of the open literal do not count as a second one.
+fn scan(clause: &[Literal], marks: &[(usize, bool)], step: usize) -> Scan
+    ensures conflict { result ≡ types.Conflict → specs.AllFalse (specs.values_of marks.now step) clause.now }
+    ensures unit {
+        (u : types.Literal) → result ≡ types.Unit u
+        → specs.AllFalseBut (specs.values_of marks.now step) u clause.now
+    }
+{
+    let mut open: Option<Literal> = None;
+    for &literal in clause {
+        if is_false(marks, step, literal) {
+            continue;
+        }
+        match open {
+            None => open = Some(literal),
+            Some(first) => {
+                if first.variable != literal.variable || first.negated != literal.negated {
+                    return Scan::Open;
+                }
+            }
+        }
+    }
+    match open {
+        Some(literal) => Scan::Unit(literal),
+        None => Scan::Conflict,
+    }
+}
+
+/// Records `value` for `variable` at this step. A variable that the formula lacks cannot be recorded.
+fn mark(marks: &mut Vec<(usize, bool)>, step: usize, variable: u32, value: bool) -> Result<(), Rejection>
+    requires { specs.Older marks.old (step + 1) }
+    ensures older { specs.Older marks.new (step + 1) }
+    ensures written {
+        result ≡ Ok tt → (variable < length marks.old) × (marks.new ≡ set marks.old variable (step, value))
+    }
+    ensures refused { (rejection : types.Rejection) → result ≡ Err rejection → marks.new ≡ marks.old }
+{
+    let index = variable as usize;
+    if index >= marks.len() {
+        return Err(Rejection::UnknownVariable);
+    }
+    marks[index] = (step, value);
+    Ok(())
+}
+
+/// Replays the hints against the candidate's negation until one clause has no open literal.
+fn follows(
+    slots: &[Option<Clause>],
+    marks: &mut Vec<(usize, bool)>,
+    step: usize,
+    candidate: &[Literal],
+    hints: &[usize],
+) -> Result<(), Rejection>
+    requires { specs.Older marks.old step }
+    ensures older { specs.Older marks.new (step + 1) }
+    ensures derived {
+        (formula : specs.Formula) → specs.AllEntailed formula slots.now
+        → result ≡ Ok tt → specs.Entails formula candidate.now
+    }
+{
+    for &literal in candidate {
+        mark(marks, step, literal.variable, literal.negated)?;
+    }
+    for &hint in hints {
+        let stored = match slots.get(hint) {
+            Some(Some(stored)) => stored,
+            _ => return Err(Rejection::UnknownHint),
+        };
+        match scan(stored, marks, step) {
+            Scan::Conflict => return Ok(()),
+            Scan::Unit(literal) => mark(marks, step, literal.variable, !literal.negated)?,
+            Scan::Open => return Err(Rejection::HintNotUnit),
+        }
+    }
+    Err(Rejection::NoConflict)
+}
+
+#[cfg(test)]
+mod tests;

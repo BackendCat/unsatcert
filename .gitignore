@@ -1,0 +1,5 @@
+.cache/
+.scratch/
+/bazel-*
+/MODULE.bazel.lock
+tests/certificates/large/

@@ -1,0 +1,130 @@
+//! Splits text into whitespace-separated words, skipping the lines that start with `c`, which are comments.
+
+#[derive(Copy, Clone)]
+pub enum Token {
+    Number(i64),
+    /// A word that starts with `d`.
+    Delete,
+    /// A word that starts with `%`.
+    Percent,
+    End,
+    Bad,
+}
+
+#[derive(Drop)]
+pub struct Tokens<'a> {
+    bytes: &'a [u8],
+    position: usize,
+    ghost inside: { position ≤ length bytes.now },
+}
+
+impl<'a> Tokens<'a> {
+    pub fn new(bytes: &'a [u8]) -> Tokens<'a> {
+        Tokens { bytes, position: 0 }
+    }
+
+    /// The first line that is not blank and not a comment, with its line feed. The words after it come next.
+    pub fn take_line(&mut self) -> &'a [u8] {
+        self.skip_blanks_and_comments();
+        let start = self.position;
+        self.skip_to_line_end();
+        if self.position < self.bytes.len() {
+            self.position += 1;
+        }
+        &self.bytes[start..self.position]
+    }
+
+    /// The next word as it stands, also if it starts with `c`. It is empty at the end of the text.
+    pub fn take_word(&mut self) -> &'a [u8] {
+        self.skip_blanks();
+        let start = self.position;
+        'word: while self.position < self.bytes.len() && !self.is_blank(self.position) {
+            self.position += 1;
+        }
+        &self.bytes[start..self.position]
+    }
+
+    pub fn next(&mut self) -> Token {
+        self.skip_blanks_and_comments();
+        if self.position >= self.bytes.len() {
+            return Token::End;
+        }
+        if self.bytes[self.position] == b'd' {
+            self.position += 1;
+            return Token::Delete;
+        }
+        if self.bytes[self.position] == b'%' {
+            return Token::Percent;
+        }
+        let negative = self.bytes[self.position] == b'-';
+        if negative {
+            self.position += 1;
+        }
+        let start = self.position;
+        let mut magnitude: i64 = 0;
+        'digits: while self.position < self.bytes.len() && self.bytes[self.position].is_ascii_digit() {
+            if magnitude > MAX_MAGNITUDE {
+                return Token::Bad;
+            }
+            magnitude = magnitude * 10 + (self.bytes[self.position] - b'0') as i64;
+            self.position += 1;
+        }
+        let ends_word = self.position >= self.bytes.len() || self.is_blank(self.position);
+        if self.position == start || !ends_word {
+            return Token::Bad;
+        }
+        Token::Number(if negative { -magnitude } else { magnitude })
+    }
+
+    /// A carriage return is a blank only as part of a line end. Solvers refuse one that stands alone, and a form feed.
+    fn is_blank(&self, index: usize) -> bool
+        requires { index < length self.now.bytes.now }
+    {
+        match self.bytes[index] {
+            b' ' | b'\t' | b'\n' => true,
+            b'\r' => index + 1 < self.bytes.len() && self.bytes[index + 1] == b'\n',
+            _ => false,
+        }
+    }
+
+    fn only_blanks_before_on_line(&self) -> bool {
+        let mut index = self.position;
+        while index > 0 && self.bytes[index - 1] != b'\n' {
+            if !self.is_blank(index - 1) {
+                return false;
+            }
+            index -= 1;
+        }
+        true
+    }
+
+    fn skip_blanks(&mut self) {
+        'blanks: while self.position < self.bytes.len() && self.is_blank(self.position) {
+            self.position += 1;
+        }
+    }
+
+    fn skip_blanks_and_comments(&mut self) {
+        loop {
+            self.skip_blanks();
+            let is_comment = self.position < self.bytes.len()
+                && self.bytes[self.position] == b'c'
+                && self.only_blanks_before_on_line();
+            if !is_comment {
+                return;
+            }
+            self.skip_to_line_end();
+        }
+    }
+
+    fn skip_to_line_end(&mut self)
+        ensures { self.old.position ≤ self.new.position }
+    {
+        'line: while self.position < self.bytes.len() && self.bytes[self.position] != b'\n' {
+            self.position += 1;
+        }
+    }
+}
+
+/// Far above any id or variable that fits in memory, and far below `i64::MAX / 10`.
+const MAX_MAGNITUDE: i64 = 1 << 40;

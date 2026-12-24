@@ -1,0 +1,10 @@
+# follows returns Ok when the hints run out without a conflict.
+--- a/checker/src/lib.rt
++++ b/checker/src/lib.rt
+@@ -202,5 +202,5 @@
+             Scan::Open => return Err(Rejection::HintNotUnit),
+         }
+     }
+-    Err(Rejection::NoConflict)
++    Ok(())
+ }

@@ -1,0 +1,8 @@
+-- Stands in for the module that the compiler generates from `src/lib.rt`, so that AnTT alone can check the lemmas.
+-- A build of the crate never reads this file.
+from Prim.Native.Nat use ℕ
+from std.Bool use Bool
+
+pub record Literal : Type 0 where
+  pub variable : ℕ
+  pub negated : Bool

@@ -1,0 +1,16 @@
+# add stores the clause before the check and returns early when the check fails.
+--- a/checker/src/lib.rt
++++ b/checker/src/lib.rt
+@@ -88,10 +88,11 @@
+             self.slots.push(None);
+         }
+ 
++        let stored = clause.clone();
++        self.slots[id] = Some(stored);
+         follows(&self.slots, &mut self.marks, id, &clause, hints)?;
+ 
+         self.refuted = self.refuted || clause.is_empty();
+-        self.slots[id] = Some(clause);
+         Ok(())
+     }
+ 

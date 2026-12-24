@@ -1,0 +1,9 @@
+"""LRAT certificate checker in Rattle."""
+
+module(name = "unsatcert")
+
+bazel_dep(name = "rattle")
+local_path_override(
+    module_name = "rattle",
+    path = ".cache/rattle",
+)

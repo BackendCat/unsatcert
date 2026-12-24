@@ -1,0 +1,16 @@
+# scan returns Unit although two literals are open.
+--- a/checker/src/lib.rt
++++ b/checker/src/lib.rt
+@@ -143,11 +143,7 @@
+         }
+         match open {
+             None => open = Some(literal),
+-            Some(first) => {
+-                if first.variable != literal.variable || first.negated != literal.negated {
+-                    return Scan::Open;
+-                }
+-            }
++            Some(_) => {}
+         }
+     }
+     match open {

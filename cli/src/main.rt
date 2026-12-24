@@ -1,0 +1,95 @@
+//! Usage: unsatcert_cli FORMULA.cnf CERTIFICATE.lrat. Prints "s VERIFIED" and exits 0, or says why not and exits 1.
+//! Exits 2 without a verdict if it cannot read its input or write its answer.
+//! Reading the files is not part of what the checker proves.
+
+#![targets("x86_64-linux")]
+
+mod dimacs;
+mod lrat;
+mod tokens;
+
+use dimacs::NotDimacs;
+use lrat::Failure;
+use std::ffi::OsString;
+use std::io::{self, Errno, Write};
+use unsatcert::{Checker, Rejection};
+
+const NO_VERDICT: u8 = 2;
+const STANDARD_OUTPUT: u32 = 1;
+const INTERRUPTED: u16 = 4;
+
+#[unconfined]
+fn main() -> u8 {
+    let arguments: Vec<OsString> = std::env::args_os().collect();
+    if arguments.len() != 3 {
+        return give_up("usage: unsatcert_cli FORMULA.cnf CERTIFICATE.lrat");
+    }
+    let Ok(formula_bytes) = std::fs::read(&arguments[1]) else {
+        return give_up("cannot read the formula's file");
+    };
+    let Ok(certificate_bytes) = std::fs::read(&arguments[2]) else {
+        return give_up("cannot read the certificate's file");
+    };
+    let formula = match dimacs::read_formula(&formula_bytes) {
+        Ok(formula) => formula,
+        Err(reason) => return give_up(&format!("the formula is not DIMACS text: {}", describe_formula(reason))),
+    };
+
+    let mut checker = Checker::new(formula);
+    let (answer, status) = match lrat::replay(&mut checker, &certificate_bytes) {
+        Ok(()) => (String::from("s VERIFIED\n"), 0),
+        Err(failure) => (format!("s NOT VERIFIED: {}\n", describe(failure)), 1),
+    };
+    if !print(answer.as_bytes()) {
+        return give_up("cannot write the verdict");
+    }
+    status
+}
+
+/// Whether all of it was written. `io::stdout()` would call a write to a closed output a success.
+#[unconfined]
+fn print(mut bytes: &[u8]) -> bool {
+    while !bytes.is_empty() {
+        match io::write(STANDARD_OUTPUT, bytes) {
+            Ok(0) => return false,
+            Ok(count) => bytes = bytes.split_at(count).1,
+            Err(Errno(INTERRUPTED)) => {}
+            Err(_) => return false,
+        }
+    }
+    true
+}
+
+/// Standard error may be closed too, and then only the status tells.
+#[unconfined]
+fn give_up(reason: &str) -> u8 {
+    let mut errors = io::stderr();
+    let _ = errors.write_all(format!("unsatcert_cli: {reason}\n").as_bytes());
+    NO_VERDICT
+}
+
+fn describe_formula(reason: NotDimacs) -> &'static str {
+    match reason {
+        NotDimacs::NoHeader => "the first line that is not a comment must read `p cnf VARIABLES CLAUSES`",
+        NotDimacs::CountTooLarge => "a count in the header is above 2147483647",
+        NotDimacs::WrongClauseCount => "the header gives another number of clauses",
+        NotDimacs::VariableAboveHeader => "a variable is above the header's number of variables",
+        NotDimacs::OpenClause => "the last clause does not end in 0",
+        NotDimacs::NotALiteral => "a word after the header is not a number; a comment needs a line of its own",
+        NotDimacs::PercentLine => "a `%`, as at the end of SATLIB files; remove it and what follows",
+    }
+}
+
+fn describe(failure: Failure) -> &'static str {
+    match failure {
+        Failure::Rejected(Rejection::IdNotIncreasing) => "a clause id does not increase",
+        Failure::Rejected(Rejection::TooManySkippedIds) => "a step skips too many ids",
+        Failure::Rejected(Rejection::UnknownVariable) => "a clause names a variable that the formula lacks",
+        Failure::Rejected(Rejection::UnknownHint) => "a hint names no stored clause",
+        Failure::Rejected(Rejection::HintNotUnit) => "a hint clause is not unit",
+        Failure::Rejected(Rejection::NoConflict) => "the hints end without a conflict",
+        Failure::NegativeHint => "a negative hint: RAT steps are not supported",
+        Failure::Malformed => "the certificate is not LRAT text",
+        Failure::NoEmptyClause => "the certificate ends without the empty clause",
+    }
+}

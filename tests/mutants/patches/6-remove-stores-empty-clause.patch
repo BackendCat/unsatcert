@@ -1,0 +1,12 @@
+# remove puts an empty clause into the slot.
+--- a/checker/src/lib.rt
++++ b/checker/src/lib.rt
+@@ -100,7 +100,7 @@
+         ensures { self.new ≡ self.old }
+     {
+         if id < self.slots.len() {
+-            self.slots[id] = None;
++            self.slots[id] = Some(Vec::new());
+         }
+     }
+ 

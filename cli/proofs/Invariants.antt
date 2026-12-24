@@ -1,0 +1,49 @@
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+
+from Rattle.unsatcert_cli.crate.given use
+  dimacs-read_count-given,
+  lrat-delete-given, lrat-replay-given, tokens-impl-Tokens-a-next-given,
+  tokens-impl-Tokens-a-only_blanks_before_on_line-given, tokens-impl-Tokens-a-skip_blanks_and_comments-given,
+  tokens-impl-Tokens-a-skip_blanks-given, tokens-impl-Tokens-a-take_word-given,
+  tokens-impl-Tokens-a-skip_to_line_end-given
+from RattleGenerated.Prelude use length, pos, ◌≡◌, ◌≤◌, ◌≤ℤ◌
+
+-- No step changes the formula that the checker stands for, so the last answer is about the one that was given.
+abbrev pub lrat-replay {𝓁} : lrat-replay-given {𝓁, _}
+lrat-replay = record { loop-checker = λ now. now.checker.old ≡ now.args.checker.old }
+
+abbrev pub lrat-delete {𝓁} : lrat-delete-given {𝓁, _}
+lrat-delete = record { loop-tokens = λ now. now.checker.old ≡ now.args.checker.old }
+
+-- Reading stays inside the text.
+abbrev pub tokens-impl-Tokens-a-next {𝓁} : tokens-impl-Tokens-a-next-given {𝓁, _}
+tokens-impl-Tokens-a-next = record {
+  digits = λ now. (now.self.old.position ≤ length now.self.old.bytes.now) × (pos 0 ≤ℤ now.magnitude);
+}
+
+abbrev pub tokens-impl-Tokens-a-only_blanks_before_on_line {𝓁} : tokens-impl-Tokens-a-only_blanks_before_on_line-given {𝓁, _}
+tokens-impl-Tokens-a-only_blanks_before_on_line = record { loop-index = λ now. now.index ≤ length now.self.now.bytes.now }
+
+abbrev pub tokens-impl-Tokens-a-skip_blanks_and_comments {𝓁} : tokens-impl-Tokens-a-skip_blanks_and_comments-given {𝓁, _}
+tokens-impl-Tokens-a-skip_blanks_and_comments = record {
+  loop-is_comment = λ now. now.self.old.position ≤ length now.self.old.bytes.now;
+}
+
+abbrev pub tokens-impl-Tokens-a-skip_blanks {𝓁} : tokens-impl-Tokens-a-skip_blanks-given {𝓁, _}
+tokens-impl-Tokens-a-skip_blanks = record { blanks = λ now. now.self.old.position ≤ length now.self.old.bytes.now }
+
+abbrev pub tokens-impl-Tokens-a-take_word {𝓁} : tokens-impl-Tokens-a-take_word-given {𝓁, _}
+tokens-impl-Tokens-a-take_word = record {
+  word = λ now. (now.start ≤ now.self.old.position) × (now.self.old.position ≤ length now.self.old.bytes.now);
+}
+
+-- The next digit then fits, whatever it is.
+abbrev pub dimacs-read_count {𝓁} : dimacs-read_count-given {𝓁, _}
+dimacs-read_count = record { loop-byte = λ now. now.count ≤ 2147483647 }
+
+abbrev pub tokens-impl-Tokens-a-skip_to_line_end {𝓁} : tokens-impl-Tokens-a-skip_to_line_end-given {𝓁, _}
+tokens-impl-Tokens-a-skip_to_line_end = record {
+  line = λ now.
+    (now.args.self.old.position ≤ now.self.old.position) × (now.self.old.position ≤ length now.self.old.bytes.now);
+}

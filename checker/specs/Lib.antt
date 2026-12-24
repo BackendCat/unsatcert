@@ -1,0 +1,82 @@
+-- What the checker's theorem says. Read this file down to `Unsatisfiable`, and in `src/lib.rt` the clause of `check`, or
+-- those of `new`, `add`, `remove` and `is_refuted`. The rest of this file is what the proofs are made of.
+from Prim.Native.Nat use ℕ, ◌<◌
+from native.Bool use eqb
+from native.List use get_elem?
+from std.Bool use Bool, cond, false, not, true, ◌&&◌, ◌||◌
+from std.List use List, [], ◌∷◌
+from std.Logic use ◌⊎◌
+from std.Option use Option, none, some
+from std.Path use ◌≡◌
+from Rattle.unsatcert.types use Literal
+
+abbrev pub Clause : Type 0
+Clause = List Literal
+
+abbrev pub Formula : Type 0
+Formula = List Clause
+
+abbrev pub Assignment : Type 0
+Assignment = ℕ → Bool
+
+abbrev pub literal_holds : Assignment → Literal → Bool
+literal_holds a l = cond l.negated (not (a l.variable)) (a l.variable)
+
+abbrev pub clause_holds : Assignment → Clause → Bool
+clause_holds _ [] = false
+clause_holds a (l ∷ rest) = literal_holds a l || clause_holds a rest
+
+abbrev pub formula_holds : Assignment → Formula → Bool
+formula_holds _ [] = true
+formula_holds a (c ∷ rest) = clause_holds a c && formula_holds a rest
+
+abbrev pub Unsatisfiable : Formula → Type 0
+Unsatisfiable formula = (a : Assignment) → formula_holds a formula ≡ false
+
+abbrev pub Entails : Formula → Clause → Type 0
+Entails formula clause = (a : Assignment) → formula_holds a formula ≡ true → clause_holds a clause ≡ true
+
+-- Stored clauses: every occupied slot is entailed.
+abbrev pub AllEntailed : Formula → List (Option Clause) → Type 0
+AllEntailed formula slots = (i : ℕ) (c : Clause) → get_elem? slots i ≡ some (some c) → Entails formula c
+
+-- What a partial assignment asserts, seen as a function.
+abbrev pub Values : Type 0
+Values = ℕ → Option Bool
+
+abbrev pub Agrees : Values → Assignment → Type 0
+Agrees values a = (v : ℕ) (b : Bool) → values v ≡ some b → a v ≡ b
+
+-- Recorded values follow from the formula and the falsity of the candidate.
+abbrev pub Forced : Formula → Clause → Values → Type 0
+Forced formula candidate values =
+  (a : Assignment) → formula_holds a formula ≡ true → clause_holds a candidate ≡ false → Agrees values a
+
+abbrev pub assign : Values → ℕ → Bool → Values
+assign values v b = λ w. cond (eqb w v) (some b) (values w)
+
+abbrev pub is_false : Values → Literal → Type 0
+is_false values l = values l.variable ≡ some l.negated
+
+abbrev pub AllFalse : Values → Clause → Type 0
+AllFalse _ [] = Unit
+AllFalse values (l ∷ rest) = is_false values l × AllFalse values rest
+
+-- Every literal but `unit` (and its repeats) is false.
+abbrev pub AllFalseBut : Values → Literal → Clause → Type 0
+AllFalseBut _ _ [] = Unit
+AllFalseBut values unit (l ∷ rest) = (is_false values l ⊎ (l ≡ unit)) × AllFalseBut values unit rest
+
+-- The fast table: one (stamp, value) for each variable. Raising the stamp forgets every value at once.
+abbrev pub Marks : Type 0
+Marks = List (ℕ × Bool)
+
+abbrev pub current : ℕ → Option (ℕ × Bool) → Option Bool
+current stamp none = none
+current stamp (some mark) = cond (eqb mark.0 stamp) (some mark.1) none
+
+abbrev pub values_of : Marks → ℕ → Values
+values_of marks stamp v = current stamp (get_elem? marks v)
+
+abbrev pub Older : Marks → ℕ → Type 0
+Older marks stamp = (v : ℕ) (mark : ℕ × Bool) → get_elem? marks v ≡ some mark → mark.0 < stamp

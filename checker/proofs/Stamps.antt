@@ -1,0 +1,55 @@
+-- Facts about the table that the specs define.
+from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌<◌, ◌≤◌
+from std.Bool use Bool
+from std.Option use Option, none, some
+from std.List use [], ◌++◌, ◌∷◌
+from std.Path use refl, sym, ◌∙◌, ◌≡◌
+from native.List use get_elem?, length, set
+from Rattle.unsatcert.specs use Clause, Forced, Formula, Marks, Older, assign, current, values_of
+
+-- A new step starts with no values. No proof cites this: it holds the definition of `values_of` to its purpose, and a
+-- `current` that ignores the stamp is refused here.
+pub fresh : (marks : Marks) (stamp : ℕ) → Older marks stamp → (v : ℕ) → values_of marks stamp v ≡ none
+fresh marks stamp older v = go (get_elem? marks v) refl
+  where
+    go : (found : Option (ℕ × Bool)) → get_elem? marks v ≡ found → current stamp found ≡ none
+    go none _ = refl
+    go (some mark) at = let old = older v mark at in grind only (old)
+
+pub recorded : (marks : Marks) (stamp v : ℕ) (b : Bool) → v < length marks →
+  (w : ℕ) → values_of (set marks v (stamp, b)) stamp w ≡ assign (values_of marks stamp) v b w
+recorded [] stamp v b fits w = absurd (grind only fits)
+recorded (m ∷ rest) stamp zero b fits zero = grind only
+recorded (m ∷ rest) stamp zero b fits (suc w) = grind only
+recorded (m ∷ rest) stamp (suc v) b fits zero = grind only
+recorded (m ∷ rest) stamp (suc v) b fits (suc w) =
+  let tail = recorded rest stamp v b (grind only fits) w in grind only tail
+
+pub older_write : (marks : Marks) (stamp v : ℕ) (b : Bool) → Older marks (stamp + 1) →
+  Older (set marks v (stamp, b)) (stamp + 1)
+older_write [] stamp v b older i mark found = absurd (grind only found)
+older_write (m ∷ rest) stamp zero b older zero mark found = grind only (found)
+older_write (m ∷ rest) stamp zero b older (suc i) mark found = older (suc i) mark (grind only found)
+older_write (m ∷ rest) stamp (suc v) b older zero mark found = older zero mark (grind only found)
+older_write (m ∷ rest) stamp (suc v) b older (suc i) mark found =
+  let tail = older_write rest stamp v b (λ j k at. older (suc j) k (grind only at)) i mark (grind only found) in
+  grind only (tail)
+
+pub older_later : (marks : Marks) (stamp later : ℕ) → stamp ≤ later → Older marks stamp → Older marks later
+older_later marks stamp later below older v mark found = let before = older v mark found in grind only (before, below)
+
+-- A new variable starts with a mark that no step made.
+pub older_push : (marks : Marks) (stamp : ℕ) (mark : ℕ × Bool) → mark.0 < stamp → Older marks stamp →
+  Older (marks ++ [ mark ]) stamp
+older_push [] stamp mark below older zero found at = grind only (below, at)
+older_push [] stamp mark below older (suc i) found at = absurd (grind only at)
+older_push (m ∷ rest) stamp mark below older zero found at = older zero found (grind only at)
+older_push (m ∷ rest) stamp mark below older (suc i) found at =
+  older_push rest stamp mark below (λ j k here. older (suc j) k (grind only here)) i found (grind only at)
+
+-- What the lemma chain says of `assign` holds of the table after the write.
+pub forced_write : (marks : Marks) (stamp v : ℕ) (b : Bool) (formula : Formula) (candidate : Clause) → v < length marks →
+  Forced formula candidate (assign (values_of marks stamp) v b) →
+  Forced formula candidate (values_of (set marks v (stamp, b)) stamp)
+forced_write marks stamp v b formula candidate fits forced a sat falsified w x found =
+  forced a sat falsified w x (sym (recorded marks stamp v b fits w) ∙ found)

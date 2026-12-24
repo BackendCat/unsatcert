@@ -1,0 +1,74 @@
+//! Reads LRAT text and replays it step by step. Binary LRAT and RAT steps are refused.
+
+ghost { from Rattle.unsatcert.specs use Unsatisfiable };
+
+use crate::dimacs::literal_of;
+use crate::tokens::{Token, Tokens};
+use unsatcert::{Checker, Rejection};
+
+#[derive(Copy, Clone)]
+pub enum Failure {
+    Rejected(Rejection),
+    NegativeHint,
+    Malformed,
+    NoEmptyClause,
+}
+
+/// `Ok` is a proof that the checker's formula has no satisfying assignment.
+pub fn replay(checker: &mut Checker, bytes: &[u8]) -> Result<(), Failure>
+    ensures { result ≡ Ok tt → Unsatisfiable checker.old }
+{
+    let mut tokens = Tokens::new(bytes);
+    loop {
+        if checker.is_refuted() {
+            return Ok(());
+        }
+        let id = match tokens.next() {
+            Token::End => return Err(Failure::NoEmptyClause),
+            Token::Number(id) if id > 0 => id as usize,
+            _ => return Err(Failure::Malformed),
+        };
+        match tokens.next() {
+            Token::Delete => delete(checker, &mut tokens)?,
+            Token::Number(first) => add(checker, &mut tokens, id, first)?,
+            _ => return Err(Failure::Malformed),
+        }
+    }
+}
+
+fn delete(checker: &mut Checker, tokens: &mut Tokens) -> Result<(), Failure>
+    ensures { checker.new ≡ checker.old }
+{
+    loop {
+        match tokens.next() {
+            Token::Number(0) => return Ok(()),
+            Token::Number(id) if id > 0 => checker.remove(id as usize),
+            _ => return Err(Failure::Malformed),
+        }
+    }
+}
+
+/// `first` is the clause's first literal, or 0 for the empty clause.
+fn add(checker: &mut Checker, tokens: &mut Tokens, id: usize, first: i64) -> Result<(), Failure>
+    ensures { checker.new ≡ checker.old }
+{
+    let mut clause = Vec::new();
+    let mut next = first;
+    while next != 0 {
+        clause.push(literal_of(next).ok_or(Failure::Malformed)?);
+        next = match tokens.next() {
+            Token::Number(value) => value,
+            _ => return Err(Failure::Malformed),
+        };
+    }
+    let mut hints = Vec::new();
+    loop {
+        match tokens.next() {
+            Token::Number(0) => break,
+            Token::Number(hint) if hint > 0 => hints.push(hint as usize),
+            Token::Number(_) => return Err(Failure::NegativeHint),
+            _ => return Err(Failure::Malformed),
+        }
+    }
+    checker.add(id, clause, &hints).map_err(Failure::Rejected)
+}
