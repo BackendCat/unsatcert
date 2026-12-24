@@ -1,0 +1,209 @@
+//! Reads a formula in DIMACS text, byte after byte. `specs/Dimacs.antt` says what such a text describes.
+
+use crate::{Clause, Formula, Literal};
+use std::fmt::{self, Display, Formatter};
+
+/// Why `read_dimacs` did not accept a text.
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+pub enum NotDimacs {
+    /// The first line that is neither blank nor a comment is not `p cnf VARIABLES CLAUSES`, or there is none.
+    NoHeader,
+    /// A count in the header is above 2147483647, the largest number that solvers give a variable.
+    CountTooLarge,
+    /// The header gives another number of clauses.
+    WrongClauseCount,
+    /// A variable is above the header's number of variables.
+    VariableAboveHeader,
+    /// The last clause does not end in 0.
+    OpenClause,
+    /// A word after the header is not a number. A comment needs a line of its own.
+    NotALiteral,
+    /// A word begins with `%`, as at the end of SATLIB's files.
+    PercentLine,
+}
+
+impl Display for NotDimacs {
+    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            NotDimacs::NoHeader => "the first line that is not a comment must read `p cnf VARIABLES CLAUSES`",
+            NotDimacs::CountTooLarge => "a count in the header is above 2147483647",
+            NotDimacs::WrongClauseCount => "the header gives another number of clauses",
+            NotDimacs::VariableAboveHeader => "a variable is above the header's number of variables",
+            NotDimacs::OpenClause => "the last clause does not end in 0",
+            NotDimacs::NotALiteral => "a word after the header is not a number; a comment needs a line of its own",
+            NotDimacs::PercentLine => "a `%`, as at the end of SATLIB files; remove it and what follows",
+        })
+    }
+}
+
+const MAX_NUMBER: u32 = i32::MAX as u32;
+
+/// What the first word of the line said.
+#[derive(Copy, Clone)]
+enum Kind {
+    Unseen,
+    Comment,
+    Telling,
+}
+
+#[derive(Drop)]
+enum Phase {
+    /// The words of the header so far.
+    Heading(Vec<Vec<u8>>),
+    Reading { variables: u32, clauses: u32 },
+}
+
+#[derive(Drop)]
+struct Reader {
+    kind: Kind,
+    phase: Phase,
+    clause: Clause,
+    formula: Formula,
+}
+
+/// The formula of a DIMACS text. An `Err` says what this reader does not accept, not that no other would.
+pub fn read_dimacs(bytes: &[u8]) -> Result<Formula, NotDimacs> {
+    let mut reader = Reader { kind: Kind::Unseen, phase: Phase::Heading(Vec::new()), clause: Vec::new(), formula: Vec::new() };
+    let mut start = 0;
+    let mut index = 0;
+    while index < bytes.len() {
+        let byte = bytes[index];
+        if byte == b'\n' {
+            on_word(&mut reader, without_return(&bytes[start..index]))?;
+            end_line(&mut reader)?;
+            start = index + 1;
+        } else if byte == b' ' || byte == b'\t' {
+            on_word(&mut reader, &bytes[start..index])?;
+            start = index + 1;
+        }
+        index += 1;
+    }
+    on_word(&mut reader, &bytes[start..index])?;
+    end_line(&mut reader)?;
+    finish(reader)
+}
+
+/// A carriage return belongs to the line end only right before a line feed.
+fn without_return(word: &[u8]) -> &[u8] {
+    if !word.is_empty() && word[word.len() - 1] == b'\r' {
+        return &word[..word.len() - 1];
+    }
+    word
+}
+
+/// Two blanks in a row have an empty word between them, which says nothing.
+fn on_word(reader: &mut Reader, word: &[u8]) -> Result<(), NotDimacs> {
+    if word.is_empty() {
+        return Ok(());
+    }
+    match reader.kind {
+        Kind::Comment => return Ok(()),
+        Kind::Unseen => {
+            if word[0] == b'c' {
+                reader.kind = Kind::Comment;
+                return Ok(());
+            }
+            reader.kind = Kind::Telling;
+        }
+        Kind::Telling => {}
+    }
+    on_telling_word(reader, word)
+}
+
+fn on_telling_word(reader: &mut Reader, word: &[u8]) -> Result<(), NotDimacs>
+    requires { 0 < length word.now }
+{
+    let variables = match &mut reader.phase {
+        Phase::Heading(line) => {
+            line.push(word.to_vec());
+            return Ok(());
+        }
+        Phase::Reading { variables, .. } => *variables,
+    };
+    let literal = read_literal(word)?;
+    if literal.variable == 0 {
+        reader.formula.push(core::mem::take(&mut reader.clause));
+        return Ok(());
+    }
+    if literal.variable > variables {
+        return Err(NotDimacs::VariableAboveHeader);
+    }
+    reader.clause.push(literal);
+    Ok(())
+}
+
+/// The variable 0 stands for the end of a clause.
+fn read_literal(word: &[u8]) -> Result<Literal, NotDimacs>
+    requires { 0 < length word.now }
+{
+    let negated = word[0] == b'-';
+    let digits = if negated { &word[1..] } else { word };
+    match read_number(digits) {
+        Ok(variable) => Ok(Literal { variable, negated }),
+        Err(NotANumber::TooLarge) => Err(NotDimacs::VariableAboveHeader),
+        Err(NotANumber::NoDigits) => Err(if word[0] == b'%' { NotDimacs::PercentLine } else { NotDimacs::NotALiteral }),
+    }
+}
+
+enum NotANumber {
+    NoDigits,
+    TooLarge,
+}
+
+fn read_number(word: &[u8]) -> Result<u32, NotANumber> {
+    if word.is_empty() {
+        return Err(NotANumber::NoDigits);
+    }
+    let mut value: u32 = 0;
+    for &byte in word {
+        if byte < b'0' || byte > b'9' {
+            return Err(NotANumber::NoDigits);
+        }
+        let digit = (byte - b'0') as u32;
+        if value > (MAX_NUMBER - digit) / 10 {
+            return Err(NotANumber::TooLarge);
+        }
+        value = value * 10 + digit;
+    }
+    Ok(value)
+}
+
+fn end_line(reader: &mut Reader) -> Result<(), NotDimacs> {
+    if let Kind::Telling = reader.kind {
+        if let Phase::Heading(line) = &reader.phase {
+            let header = read_header(line)?;
+            reader.phase = header;
+        }
+    }
+    reader.kind = Kind::Unseen;
+    Ok(())
+}
+
+fn read_header(line: &[Vec<u8>]) -> Result<Phase, NotDimacs> {
+    if line.len() != 4 || line[0] != b"p" || line[1] != b"cnf" {
+        return Err(NotDimacs::NoHeader);
+    }
+    Ok(Phase::Reading { variables: read_count(&line[2])?, clauses: read_count(&line[3])? })
+}
+
+fn read_count(word: &[u8]) -> Result<u32, NotDimacs> {
+    match read_number(word) {
+        Ok(count) => Ok(count),
+        Err(NotANumber::NoDigits) => Err(NotDimacs::NoHeader),
+        Err(NotANumber::TooLarge) => Err(NotDimacs::CountTooLarge),
+    }
+}
+
+fn finish(reader: Reader) -> Result<Formula, NotDimacs> {
+    let Reader { kind: _, phase, clause, formula } = reader;
+    let Phase::Reading { variables: _, clauses } = phase else {
+        return Err(NotDimacs::NoHeader);
+    };
+    if !clause.is_empty() {
+        return Err(NotDimacs::OpenClause);
+    }
+    if formula.len() != clauses as usize {
+        return Err(NotDimacs::WrongClauseCount);
+    }
+    Ok(formula)
+}

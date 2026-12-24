@@ -2,6 +2,7 @@
 -- those of `new`, `add`, `remove` and `is_refuted`. The rest of this file is what the proofs are made of.
 from Prim.Native.Nat use ℕ, ◌<◌
 from native.Bool use eqb
+from RattleIntegers.Integer use negative, pos, ℤ
 from native.List use get_elem?
 from std.Bool use Bool, cond, false, not, true, ◌&&◌, ◌||◌
 from std.List use List, [], ◌∷◌
@@ -12,6 +13,10 @@ from Rattle.unsatcert.types use Literal
 
 -- Theorems about the definitions below, for callers to cite.
 pub mod Lemmas
+
+-- The number that stands for a literal in a file.
+abbrev pub dimacs_number : Literal → ℤ
+dimacs_number l = cond l.negated (negative l.variable) (pos l.variable)
 
 abbrev pub Clause : Type 0
 Clause = List Literal

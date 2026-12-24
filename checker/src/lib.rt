@@ -9,6 +9,12 @@ use std::cell::Seen;
 use std::fmt::{self, Display, Formatter};
 use std::marker::Model;
 
+mod dimacs;
+mod lrat;
+
+pub use dimacs::{NotDimacs, read_dimacs};
+pub use lrat::{NotLrat, read_lrat};
+
 /// Ids that one step may skip. Each skipped id takes a slot.
 const MAX_SKIPPED_IDS: usize = 1 << 24;
 
@@ -18,7 +24,22 @@ pub struct Literal {
     pub negated: bool,
 }
 
+impl Literal {
+    /// `3` is x3 and `-3` is "not x3". `None` for 0, which ends a clause in the files.
+    pub fn from_dimacs(number: i32) -> Option<Literal>
+        ensures nothing { result ≡ None → number ≡ pos 0 }
+        ensures same { (l : types.Literal) → result ≡ Some l → number ≡ specs.dimacs_number l }
+    {
+        if number == 0 {
+            return None;
+        }
+        Some(Literal { variable: number.unsigned_abs(), negated: number < 0 })
+    }
+}
+
 pub type Clause = Vec<Literal>;
+
+pub type Formula = Vec<Clause>;
 
 /// Why `Checker::add` did not accept a step. It says only that this step was not accepted, not that the formula is satisfiable.
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
@@ -30,30 +51,30 @@ pub enum Rejection {
     /// The clause names a variable that the formula does not have.
     UnknownVariable,
     /// A hint is the id of no stored clause: never added, removed, or not yet added.
-    UnknownHint,
+    UnknownHint { hint: usize },
     /// A hinted clause has two or more literals that are not false at that point, so it forces nothing.
-    HintNotUnit,
+    HintNotUnit { hint: usize },
     /// The hints ran out, and no hinted clause had all its literals false.
     NoConflict,
 }
 
 impl Display for Rejection {
     fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
-        f.write_str(match self {
-            Rejection::IdNotIncreasing => "a clause id does not increase",
-            Rejection::TooManySkippedIds => "a step skips too many ids",
-            Rejection::UnknownVariable => "a clause names a variable that the formula lacks",
-            Rejection::UnknownHint => "a hint names no stored clause",
-            Rejection::HintNotUnit => "a hint clause is not unit",
-            Rejection::NoConflict => "the hints end without a conflict",
-        })
+        match self {
+            Rejection::IdNotIncreasing => f.write_str("a clause id does not increase"),
+            Rejection::TooManySkippedIds => f.write_str("a step skips too many ids"),
+            Rejection::UnknownVariable => f.write_str("a clause names a variable that the formula lacks"),
+            Rejection::UnknownHint { hint } => write!(f, "the hint {hint} names no stored clause"),
+            Rejection::HintNotUnit { hint } => write!(f, "the hint {hint} is not unit"),
+            Rejection::NoConflict => f.write_str("the hints end without a conflict"),
+        }
     }
 }
 
 /// Replays a certificate against one formula. A contract sees a checker as that formula.
 #[derive(Drop)]
 pub struct Checker {
-    formula: Seen<Vec<Clause>>,
+    formula: Seen<Formula>,
     /// The clause with id `i` is in slot `i`. Slot 0 is always empty.
     slots: Vec<Option<Clause>>,
     /// The last step that gave each variable a value, and that value.
@@ -74,7 +95,7 @@ impl Model for Checker {
 
 impl Checker {
     /// Gives the formula's clauses the ids 1, 2, and so on.
-    pub fn new(formula: Vec<Clause>) -> Checker
+    pub fn new(formula: Formula) -> Checker
         ensures { result ≡ formula }
     {
         let seen = Seen::of(&formula);
@@ -140,6 +161,21 @@ impl Checker {
         }
     }
 
+    /// `position` only names the step in a failure.
+    fn take(&mut self, position: usize, step: Step) -> Result<(), Failure>
+        ensures { self.new ≡ self.old }
+    {
+        match step {
+            Step::Add { id, clause, hints, resolvents: _ } => {
+                if let Err(reason) = self.add(id, clause, &hints) {
+                    return Err(Failure::Rejected { step: position, id, reason });
+                }
+            }
+            Step::Remove(id) => self.remove(id),
+        }
+        Ok(())
+    }
+
     /// Whether the empty clause was derived.
     pub fn is_refuted(&self) -> bool
         ensures { result ≡ true → specs.Unsatisfiable self.now }
@@ -150,15 +186,24 @@ impl Checker {
 
 #[derive(Clone, Drop, Debug, PartialEq, Eq)]
 pub enum Step {
-    Add { id: usize, clause: Clause, hints: Vec<usize> },
+    /// One line of LRAT. `resolvents` is for RAT steps and empty for the others.
+    Add { id: usize, clause: Clause, hints: Vec<usize>, resolvents: Vec<Resolvent> },
     Remove(usize),
+}
+
+/// The hints of a RAT step for one stored clause that has the negation of the new clause's first literal.
+#[derive(Clone, Drop, Debug, PartialEq, Eq)]
+pub struct Resolvent {
+    pub clause: usize,
+    pub hints: Vec<usize>,
 }
 
 /// Why `replay` did not accept a certificate.
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub enum Failure {
     /// The step at this position in the certificate, counting from 0, was not accepted.
-    Rejected { step: usize, reason: Rejection },
+    /// `id` is the id that the step gives its clause.
+    Rejected { step: usize, id: usize, reason: Rejection },
     /// Every step was accepted, and none derived the empty clause.
     NoEmptyClause,
 }
@@ -166,7 +211,7 @@ pub enum Failure {
 impl Display for Failure {
     fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
         match self {
-            Failure::Rejected { step, reason } => write!(f, "step {step}: {reason}"),
+            Failure::Rejected { step, id, reason } => write!(f, "step {step}, clause {id}: {reason}"),
             Failure::NoEmptyClause => f.write_str("the certificate ends without the empty clause"),
         }
     }
@@ -175,7 +220,7 @@ impl Display for Failure {
 /// Replays a certificate in order, until the empty clause is derived or a step is not accepted. Later steps are not looked at.
 /// Whatever the steps are, `Ok` is a proof that the formula has no satisfying assignment. An `Err` says why this certificate
 /// was not accepted, not that the formula is satisfiable.
-pub fn replay(formula: Vec<Clause>, steps: Vec<Step>) -> Result<(), Failure>
+pub fn replay(formula: Formula, steps: Vec<Step>) -> Result<(), Failure>
     ensures { result ≡ Ok tt → specs.Unsatisfiable formula }
 {
     let mut checker = Checker::new(formula);
@@ -184,14 +229,7 @@ pub fn replay(formula: Vec<Clause>, steps: Vec<Step>) -> Result<(), Failure>
         if checker.is_refuted() {
             return Ok(());
         }
-        match step {
-            Step::Add { id, clause, hints } => {
-                if let Err(reason) = checker.add(id, clause, &hints) {
-                    return Err(Failure::Rejected { step: position, reason });
-                }
-            }
-            Step::Remove(id) => checker.remove(id),
-        }
+        checker.take(position, step)?;
         // A vector cannot hold 2^64 steps, so this never saturates; it only spares the proof of that.
         position = position.saturating_add(1);
     }
@@ -203,10 +241,54 @@ pub fn replay(formula: Vec<Clause>, steps: Vec<Step>) -> Result<(), Failure>
 }
 
 /// `replay`, without the reason. Whatever the steps are, `true` is a proof that the formula has no satisfying assignment.
-pub fn check(formula: Vec<Clause>, steps: Vec<Step>) -> bool
+pub fn check(formula: Formula, steps: Vec<Step>) -> bool
     ensures { result ≡ true → specs.Unsatisfiable formula }
 {
     replay(formula, steps).is_ok()
+}
+
+/// Why `verify` did not say `Ok`.
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+pub enum Refusal {
+    Formula(NotDimacs),
+    Certificate(NotLrat),
+    Proof(Failure),
+}
+
+impl Display for Refusal {
+    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
+        match self {
+            Refusal::Formula(reason) => write!(f, "the formula is not DIMACS text: {reason}"),
+            Refusal::Certificate(reason) => write!(f, "{reason}"),
+            Refusal::Proof(failure) => write!(f, "{failure}"),
+        }
+    }
+}
+
+/// Checks the bytes of a DIMACS file against the bytes of an LRAT certificate, text or binary. It reads and replays one step
+/// after another, up to the empty clause, and never holds the whole certificate as steps.
+pub fn verify(formula: &[u8], certificate: &[u8]) -> Result<(), Refusal> {
+    let formula = match read_dimacs(formula) {
+        Ok(formula) => formula,
+        Err(reason) => return Err(Refusal::Formula(reason)),
+    };
+    let mut checker = Checker::new(formula);
+    let mut steps = lrat::StepReader::new(certificate);
+    let mut position: usize = 0;
+    'replay: loop {
+        if checker.is_refuted() {
+            return Ok(());
+        }
+        let step = match steps.next() {
+            Ok(Some(step)) => step,
+            Ok(None) => return Err(Refusal::Proof(Failure::NoEmptyClause)),
+            Err(reason) => return Err(Refusal::Certificate(reason)),
+        };
+        if let Err(failure) = checker.take(position, step) {
+            return Err(Refusal::Proof(failure));
+        }
+        position = position.saturating_add(1);
+    }
 }
 
 enum Scan {
@@ -291,12 +373,12 @@ fn follows(
     for &hint in hints {
         let stored = match slots.get(hint) {
             Some(Some(stored)) => stored,
-            _ => return Err(Rejection::UnknownHint),
+            _ => return Err(Rejection::UnknownHint { hint }),
         };
         match scan(stored, marks, step) {
             Scan::Conflict => return Ok(()),
             Scan::Unit(literal) => mark(marks, step, literal.variable, !literal.negated)?,
-            Scan::Open => return Err(Rejection::HintNotUnit),
+            Scan::Open => return Err(Rejection::HintNotUnit { hint }),
         }
     }
     Err(Rejection::NoConflict)

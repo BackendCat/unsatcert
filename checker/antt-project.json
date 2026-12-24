@@ -3,7 +3,8 @@
   "src": "check",
   "mounts": {
     "std": "../.cache/upstream/antt/lib",
-    "native": "../.cache/upstream/antt/lib/native"
+    "native": "../.cache/upstream/antt/lib/native",
+    "RattleIntegers": "../.cache/upstream/rattle/logic/semantics/integers"
   },
   "native-extensions": ["nat"]
 }

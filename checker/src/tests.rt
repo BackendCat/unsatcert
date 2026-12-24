@@ -117,7 +117,7 @@ fn rejects_a_removed_clause_as_a_hint()
 {
     let mut checker = Checker::new(four_binary_clauses());
     checker.remove(1);
-    assert!(refuses(&mut checker, 5, vec![pos(2)], &[1, 2], Rejection::UnknownHint));
+    assert!(refuses(&mut checker, 5, vec![pos(2)], &[1, 2], Rejection::UnknownHint { hint: 1 }));
 }
 
 #[test]
@@ -134,7 +134,7 @@ fn rejects_a_flipped_literal()
     panics_only_if { ⊤ }
 {
     let mut checker = Checker::new(four_binary_clauses());
-    assert!(refuses(&mut checker, 5, vec![neg(2)], &[1, 2], Rejection::HintNotUnit));
+    assert!(refuses(&mut checker, 5, vec![neg(2)], &[1, 2], Rejection::HintNotUnit { hint: 1 }));
 }
 
 #[test]
@@ -142,7 +142,7 @@ fn rejects_any_clause_of_a_satisfiable_formula()
     panics_only_if { ⊤ }
 {
     let mut checker = Checker::new(vec![vec![pos(1), pos(2)], vec![neg(1), pos(2)]]);
-    assert!(refuses(&mut checker, 3, vec![], &[1, 2], Rejection::HintNotUnit));
+    assert!(refuses(&mut checker, 3, vec![], &[1, 2], Rejection::HintNotUnit { hint: 1 }));
     assert!(!checker.is_refuted());
 }
 
@@ -161,7 +161,7 @@ fn rejects_an_unknown_hint()
     panics_only_if { ⊤ }
 {
     let mut checker = Checker::new(four_binary_clauses());
-    assert!(refuses(&mut checker, 5, vec![pos(2)], &[7], Rejection::UnknownHint));
+    assert!(refuses(&mut checker, 5, vec![pos(2)], &[7], Rejection::UnknownHint { hint: 7 }));
 }
 
 #[test]
@@ -187,7 +187,7 @@ fn a_rejected_step_leaves_no_values_for_the_next()
 {
     let mut checker = Checker::new(vec![vec![pos(1), pos(2)], vec![neg(1), pos(2)]]);
     assert!(refuses(&mut checker, 3, vec![pos(2)], &[1], Rejection::NoConflict));
-    assert!(refuses(&mut checker, 3, vec![], &[2], Rejection::HintNotUnit));
+    assert!(refuses(&mut checker, 3, vec![], &[2], Rejection::HintNotUnit { hint: 2 }));
     assert!(!checker.is_refuted());
 }
 
@@ -214,16 +214,16 @@ fn does_not_store_a_rejected_clause()
     panics_only_if { ⊤ }
 {
     let mut checker = Checker::new(four_binary_clauses());
-    assert!(refuses(&mut checker, 5, vec![neg(2)], &[1, 2], Rejection::HintNotUnit));
-    assert!(refuses(&mut checker, 6, vec![], &[5], Rejection::UnknownHint));
+    assert!(refuses(&mut checker, 5, vec![neg(2)], &[1, 2], Rejection::HintNotUnit { hint: 1 }));
+    assert!(refuses(&mut checker, 6, vec![], &[5], Rejection::UnknownHint { hint: 5 }));
 }
 
 fn refutation() -> Vec<Step> {
     vec![
-        Step::Add { id: 5, clause: vec![pos(2)], hints: vec![1, 2] },
+        Step::Add { id: 5, clause: vec![pos(2)], hints: vec![1, 2], resolvents: vec![] },
         Step::Remove(1),
-        Step::Add { id: 6, clause: vec![neg(2)], hints: vec![3, 4] },
-        Step::Add { id: 7, clause: vec![], hints: vec![5, 6] },
+        Step::Add { id: 6, clause: vec![neg(2)], hints: vec![3, 4], resolvents: vec![] },
+        Step::Add { id: 7, clause: vec![], hints: vec![5, 6], resolvents: vec![] },
     ]
 }
 
@@ -239,7 +239,7 @@ fn check_ignores_a_bad_step_after_the_empty_clause()
     panics_only_if { ⊤ }
 {
     let mut steps = refutation();
-    steps.push(Step::Add { id: 1, clause: vec![pos(9)], hints: vec![99] });
+    steps.push(Step::Add { id: 1, clause: vec![pos(9)], hints: vec![99], resolvents: vec![] });
     assert!(check(four_binary_clauses(), steps));
 }
 
@@ -247,7 +247,7 @@ fn check_ignores_a_bad_step_after_the_empty_clause()
 fn check_ignores_every_step_if_the_formula_has_an_empty_clause()
     panics_only_if { ⊤ }
 {
-    assert!(check(vec![vec![]], vec![Step::Add { id: 1, clause: vec![pos(9)], hints: vec![99] }]));
+    assert!(check(vec![vec![]], vec![Step::Add { id: 1, clause: vec![pos(9)], hints: vec![99], resolvents: vec![] }]));
 }
 
 #[test]
@@ -263,7 +263,7 @@ fn check_refuses_a_certificate_without_the_empty_clause()
 fn check_refuses_a_step_that_does_not_follow()
     panics_only_if { ⊤ }
 {
-    assert!(!check(four_binary_clauses(), vec![Step::Add { id: 5, clause: vec![], hints: vec![1, 2, 3, 4] }]));
+    assert!(!check(four_binary_clauses(), vec![Step::Add { id: 5, clause: vec![], hints: vec![1, 2, 3, 4], resolvents: vec![] }]));
 }
 
 #[test]
@@ -278,11 +278,11 @@ fn replay_names_the_step_that_was_not_accepted()
     panics_only_if { ⊤ }
 {
     let steps = vec![
-        Step::Add { id: 5, clause: vec![pos(2)], hints: vec![1, 2] },
+        Step::Add { id: 5, clause: vec![pos(2)], hints: vec![1, 2], resolvents: vec![] },
         Step::Remove(1),
-        Step::Add { id: 6, clause: vec![neg(2)], hints: vec![3] },
+        Step::Add { id: 6, clause: vec![neg(2)], hints: vec![3], resolvents: vec![] },
     ];
-    assert!(replay(four_binary_clauses(), steps) == Err(Failure::Rejected { step: 2, reason: Rejection::NoConflict }));
+    assert!(replay(four_binary_clauses(), steps) == Err(Failure::Rejected { step: 2, id: 6, reason: Rejection::NoConflict }));
 }
 
 #[test]
@@ -299,7 +299,7 @@ fn replay_names_a_certificate_that_ends_early()
 fn a_failure_prints_its_step_and_reason()
     panics_only_if { ⊤ }
 {
-    assert!(format!("{}", Failure::Rejected { step: 2, reason: Rejection::NoConflict }) == "step 2: the hints end without a conflict");
+    assert!(format!("{}", Failure::Rejected { step: 2, id: 6, reason: Rejection::NoConflict }) == "step 2, clause 6: the hints end without a conflict");
     assert!(format!("{}", Failure::NoEmptyClause) == "the certificate ends without the empty clause");
 }
 
@@ -316,14 +316,104 @@ fn a_rejection_prints_its_reason()
 {
     assert!(format!("{}", Rejection::NoConflict) == "the hints end without a conflict");
     assert!(format!("{}", Rejection::IdNotIncreasing) == "a clause id does not increase");
+    assert!(format!("{}", Rejection::UnknownHint { hint: 7 }) == "the hint 7 names no stored clause");
 }
 
 #[test]
 fn a_step_can_be_copied_compared_and_printed()
     panics_only_if { ⊤ }
 {
-    let step = Step::Add { id: 5, clause: vec![neg(2)], hints: vec![1] };
+    let step = Step::Add { id: 5, clause: vec![neg(2)], hints: vec![1], resolvents: vec![] };
     assert!(step.clone() == step);
     assert!(step != Step::Remove(5));
     assert!(format!("{:?}", Step::Remove(5)) == "Remove(5)");
+}
+
+#[test]
+fn reads_a_literal_as_the_files_write_it()
+    panics_only_if { ⊤ }
+{
+    assert!(Literal::from_dimacs(3) == Some(pos(3)));
+    assert!(Literal::from_dimacs(-3) == Some(neg(3)));
+    assert!(Literal::from_dimacs(0) == None);
+    assert!(Literal::from_dimacs(i32::MIN) == Some(neg(2147483648)));
+}
+
+const FOUR_BINARY_CLAUSES: &[u8] = b"c a comment\np cnf 2 4\n1 2 0\n-1 2 0 1\n-2 0\r\n-1 -2 0\n";
+
+#[test]
+fn reads_dimacs()
+    panics_only_if { ⊤ }
+{
+    assert!(read_dimacs(FOUR_BINARY_CLAUSES) == Ok(four_binary_clauses()));
+    assert!(read_dimacs(b"p cnf 0 0") == Ok(vec![]));
+}
+
+#[test]
+fn says_why_a_text_is_not_dimacs()
+    panics_only_if { ⊤ }
+{
+    assert!(read_dimacs(b"") == Err(NotDimacs::NoHeader));
+    assert!(read_dimacs(b"1 0\n") == Err(NotDimacs::NoHeader));
+    assert!(read_dimacs(b"p cnf 1 1 1\n1 0\n") == Err(NotDimacs::NoHeader));
+    assert!(read_dimacs(b"p cnf 2147483648 1\n1 0\n") == Err(NotDimacs::CountTooLarge));
+    assert!(read_dimacs(b"p cnf 1 2\n1 0\n") == Err(NotDimacs::WrongClauseCount));
+    assert!(read_dimacs(b"p cnf 1 1\n2 0\n") == Err(NotDimacs::VariableAboveHeader));
+    assert!(read_dimacs(b"p cnf 1 1\n1\n") == Err(NotDimacs::OpenClause));
+    assert!(read_dimacs(b"p cnf 1 1\n1 0 c\n") == Err(NotDimacs::NotALiteral));
+    assert!(read_dimacs(b"p cnf 1 1\n1 0\n%\n0\n") == Err(NotDimacs::PercentLine));
+}
+
+fn refutation_with_resolvents() -> Vec<Step> {
+    vec![
+        Step::Add { id: 5, clause: vec![pos(2), neg(300)], hints: vec![1, 2], resolvents: vec![] },
+        Step::Remove(1),
+        Step::Remove(2),
+        Step::Add {
+            id: 6,
+            clause: vec![],
+            hints: vec![],
+            resolvents: vec![Resolvent { clause: 3, hints: vec![4, 1] }, Resolvent { clause: 4, hints: vec![] }],
+        },
+    ]
+}
+
+#[test]
+fn reads_the_same_steps_from_text_and_from_binary()
+    panics_only_if { ⊤ }
+{
+    let text = b"c a comment\n5 2 -300 0 1 2 0\n5 d 1 2 0\n6 0 -3 4 1 -4 0\n";
+    let binary = [
+        b'a', 10, 4, 0xd9, 4, 0, 2, 4, 0,
+        b'd', 2, 4, 0,
+        b'a', 12, 0, 7, 8, 2, 9, 0,
+    ];
+    assert!(read_lrat(text) == Ok(refutation_with_resolvents()));
+    assert!(read_lrat(&binary) == Ok(refutation_with_resolvents()));
+    assert!(read_lrat(b"") == Ok(vec![]));
+}
+
+#[test]
+fn says_where_a_certificate_is_not_lrat()
+    panics_only_if { ⊤ }
+{
+    assert!(read_lrat(b"5 2 0 1 2 0\n6 x") == Err(NotLrat { offset: 14 }));
+    assert!(read_lrat(b"5 2 0 1") == Err(NotLrat { offset: 7 }));
+    assert!(read_lrat(b"0 1 0 1 0") == Err(NotLrat { offset: 1 }));
+    assert!(read_lrat(b"5 99999999999 0 1 0") == Err(NotLrat { offset: 13 }));
+    assert!(read_lrat(&[b'a', 10, 4]) == Err(NotLrat { offset: 3 }));
+    assert!(read_lrat(&[b'd', 255, 255, 255, 255, 255, 255, 255, 255, 255, 1, 0]) == Err(NotLrat { offset: 1 }));
+}
+
+#[test]
+fn verifies_the_bytes_of_two_files()
+    panics_only_if { ⊤ }
+{
+    assert!(verify(FOUR_BINARY_CLAUSES, b"5 2 0 1 2 0\n5 d 1 2 0\n6 0 5 3 4 0\nnot read") == Ok(()));
+    assert!(verify(b"p cnf 1 1\n0\n", b"") == Ok(()));
+    assert!(verify(b"p cnf 1 1\n", b"") == Err(Refusal::Formula(NotDimacs::WrongClauseCount)));
+    assert!(verify(FOUR_BINARY_CLAUSES, b"") == Err(Refusal::Proof(Failure::NoEmptyClause)));
+    assert!(verify(FOUR_BINARY_CLAUSES, b"5") == Err(Refusal::Certificate(NotLrat { offset: 1 })));
+    let rejected = Failure::Rejected { step: 0, id: 5, reason: Rejection::NoConflict };
+    assert!(verify(FOUR_BINARY_CLAUSES, b"5 2 0 1 0\n") == Err(Refusal::Proof(rejected)));
 }

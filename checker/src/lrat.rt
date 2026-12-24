@@ -1,0 +1,279 @@
+//! Reads LRAT certificates step by step, as text or in CaDiCaL's binary form. Nothing here is proved right, only safe:
+//! `replay` is proved for any steps at all, so a misread certificate can lose a verdict and never make one.
+
+use crate::{Clause, Literal, Resolvent, Step};
+use std::fmt::{self, Display, Formatter};
+
+/// The bytes from `offset` on do not go on with an LRAT certificate.
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+pub struct NotLrat {
+    pub offset: usize,
+}
+
+impl Display for NotLrat {
+    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
+        write!(f, "the certificate is not LRAT at byte {}", self.offset)
+    }
+}
+
+/// All steps of a certificate, text or binary. A line that deletes several clauses gives a step for each.
+/// `replay` stops at the empty clause, and this does not: it reads to the end.
+pub fn read_lrat(bytes: &[u8]) -> Result<Vec<Step>, NotLrat> {
+    let mut reader = StepReader::new(bytes);
+    let mut steps = Vec::new();
+    loop {
+        match reader.next()? {
+            Some(step) => steps.push(step),
+            None => return Ok(steps),
+        }
+    }
+}
+
+#[derive(Drop)]
+pub(crate) struct StepReader<'a> {
+    rest: &'a [u8],
+    /// Of the whole certificate, to tell the offset of a mistake.
+    length: usize,
+    is_binary: bool,
+    /// Inside a deletion, whose ids come one by one.
+    is_deleting: bool,
+}
+
+enum Heading {
+    Add(usize),
+    Delete,
+    End,
+}
+
+impl<'a> StepReader<'a> {
+    /// A text begins with a digit, a blank or a comment, and the binary form with one of its two letters.
+    pub(crate) fn new(bytes: &'a [u8]) -> StepReader<'a> {
+        let is_binary = !bytes.is_empty() && (bytes[0] == b'a' || bytes[0] == b'd');
+        StepReader { rest: bytes, length: bytes.len(), is_binary, is_deleting: false }
+    }
+
+    /// `None` at the end of the certificate.
+    pub(crate) fn next(&mut self) -> Result<Option<Step>, NotLrat>
+        ensures onward { (step : types.Step) → result ≡ Ok (Some step) → length self.new.rest.now < length self.old.rest.now }
+    {
+        'steps: loop {
+            if self.is_deleting {
+                let id = self.number()?;
+                if id > 0 {
+                    return Ok(Some(Step::Remove(id as usize)));
+                }
+                if id < 0 {
+                    return Err(self.mistake());
+                }
+                self.is_deleting = false;
+            }
+            match self.heading()? {
+                Heading::Add(id) => return self.added(id),
+                Heading::Delete => self.is_deleting = true,
+                Heading::End => return Ok(None),
+            }
+        }
+    }
+
+    fn mistake(&self) -> NotLrat {
+        NotLrat { offset: self.length.saturating_sub(self.rest.len()) }
+    }
+
+    fn heading(&mut self) -> Result<Heading, NotLrat>
+        ensures onward {
+            (heading : types.lrat-Heading) → result ≡ Ok heading → heading ≢ types.lrat-Heading.End
+            → length self.new.rest.now < length self.old.rest.now
+        }
+    {
+        if self.is_binary { self.binary_heading() } else { self.text_heading() }
+    }
+
+    fn binary_heading(&mut self) -> Result<Heading, NotLrat>
+        ensures onward {
+            (heading : types.lrat-Heading) → result ≡ Ok heading → heading ≢ types.lrat-Heading.End
+            → length self.new.rest.now < length self.old.rest.now
+        }
+    {
+        if self.rest.is_empty() {
+            return Ok(Heading::End);
+        }
+        let letter = self.rest[0];
+        if letter != b'a' && letter != b'd' {
+            return Err(self.mistake());
+        }
+        self.rest = &self.rest[1..];
+        if letter == b'd' {
+            return Ok(Heading::Delete);
+        }
+        let id = self.number()?;
+        if id <= 0 {
+            return Err(self.mistake());
+        }
+        Ok(Heading::Add(id as usize))
+    }
+
+    /// The id, and the `d` of a deletion. Comments stand between steps only.
+    fn text_heading(&mut self) -> Result<Heading, NotLrat>
+        ensures onward {
+            (heading : types.lrat-Heading) → result ≡ Ok heading → heading ≢ types.lrat-Heading.End
+            → length self.new.rest.now < length self.old.rest.now
+        }
+    {
+        self.skip_blanks();
+        'comments: while !self.rest.is_empty() && self.rest[0] == b'c' {
+            let comment = &self.rest[1..];
+            self.rest = &comment[line_length(comment)..];
+            self.skip_blanks();
+        }
+        if self.rest.is_empty() {
+            return Ok(Heading::End);
+        }
+        let id = self.number()?;
+        if id <= 0 {
+            return Err(self.mistake());
+        }
+        self.skip_blanks();
+        if !self.rest.is_empty() && self.rest[0] == b'd' {
+            self.rest = &self.rest[1..];
+            return Ok(Heading::Delete);
+        }
+        Ok(Heading::Add(id as usize))
+    }
+
+    fn skip_blanks(&mut self)
+        ensures onward { length self.new.rest.now ≤ length self.old.rest.now }
+    {
+        self.rest = &self.rest[count_blanks(self.rest)..];
+    }
+
+    /// What follows the id: the literals, a 0, the hints, for each resolvent the negated id of a clause and more hints, a 0.
+    fn added(&mut self, id: usize) -> Result<Option<Step>, NotLrat>
+        ensures onward { (step : types.Step) → result ≡ Ok (Some step) → length self.new.rest.now < length self.old.rest.now }
+    {
+        let mut clause: Clause = Vec::new();
+        let mut number = self.number()?;
+        'literals: while number != 0 {
+            match literal_of(number) {
+                Some(literal) => clause.push(literal),
+                None => return Err(self.mistake()),
+            }
+            number = self.number()?;
+        }
+        let mut hints = Vec::new();
+        let mut last = self.read_hints(&mut hints)?;
+        let mut resolvents = Vec::new();
+        'resolvents: while last < 0 {
+            let clause = last.unsigned_abs() as usize;
+            let mut hints = Vec::new();
+            last = self.read_hints(&mut hints)?;
+            resolvents.push(Resolvent { clause, hints });
+        }
+        Ok(Some(Step::Add { id, clause, hints, resolvents }))
+    }
+
+    /// Reads ids up to a number that is none, and returns that number.
+    fn read_hints(&mut self, hints: &mut Vec<usize>) -> Result<i64, NotLrat>
+        ensures onward { (number : ℤ) → result ≡ Ok number → length self.new.rest.now < length self.old.rest.now }
+    {
+        let mut number = self.number()?;
+        'hints: while number > 0 {
+            hints.push(number as usize);
+            number = self.number()?;
+        }
+        Ok(number)
+    }
+
+    fn number(&mut self) -> Result<i64, NotLrat>
+        ensures onward { (number : ℤ) → result ≡ Ok number → length self.new.rest.now < length self.old.rest.now }
+    {
+        let first = if self.is_binary { binary_number(self.rest) } else { text_number(self.rest) };
+        match first {
+            Some((number, used)) => {
+                self.rest = &self.rest[used..];
+                Ok(number)
+            }
+            None => Err(self.mistake()),
+        }
+    }
+}
+
+/// The first number and how many bytes it takes: seven bits in each byte, the lowest first, and the top bit in all but the
+/// last. The lowest bit of the whole is the sign.
+fn binary_number(bytes: &[u8]) -> Option<(i64, usize)>
+    ensures within { (number : ℤ) (used : ℕ) → result ≡ Some (number, used) → (0 < used) × (used ≤ length bytes.now) }
+{
+    let mut encoded: u64 = 0;
+    let mut shift: u32 = 0;
+    let mut index = 0;
+    'groups: while index < bytes.len() && shift < 63 {
+        let byte = bytes[index];
+        encoded |= ((byte & 127) as u64) << shift;
+        if byte < 128 {
+            let magnitude = (encoded >> 1) as i64;
+            return Some((if encoded & 1 == 1 { -magnitude } else { magnitude }, index + 1));
+        }
+        shift += 7;
+        index += 1;
+    }
+    None
+}
+
+/// The first number and how many bytes it takes, with the blanks before it.
+fn text_number(bytes: &[u8]) -> Option<(i64, usize)>
+    ensures within { (number : ℤ) (used : ℕ) → result ≡ Some (number, used) → (0 < used) × (used ≤ length bytes.now) }
+{
+    let mut index = count_blanks(bytes);
+    let negative = index < bytes.len() && bytes[index] == b'-';
+    if negative {
+        index += 1;
+    }
+    let start = index;
+    let mut magnitude: u64 = 0;
+    'digits: while index < bytes.len() && bytes[index] >= b'0' && bytes[index] <= b'9' {
+        if magnitude > MAX_MAGNITUDE {
+            return None;
+        }
+        magnitude = magnitude * 10 + (bytes[index] - b'0') as u64;
+        index += 1;
+    }
+    if index == start || (index < bytes.len() && !is_blank(bytes[index])) {
+        return None;
+    }
+    let number = magnitude as i64;
+    Some((if negative { -number } else { number }, index))
+}
+
+/// Far above any id that fits in memory, and far below `i64::MAX / 10`.
+const MAX_MAGNITUDE: u64 = 1 << 40;
+
+fn count_blanks(bytes: &[u8]) -> usize
+    ensures within { result ≤ length bytes.now }
+{
+    let mut index = 0;
+    'blanks: while index < bytes.len() && is_blank(bytes[index]) {
+        index += 1;
+    }
+    index
+}
+
+/// Without the line feed.
+fn line_length(bytes: &[u8]) -> usize
+    ensures within { result ≤ length bytes.now }
+{
+    let mut index = 0;
+    'line: while index < bytes.len() && bytes[index] != b'\n' {
+        index += 1;
+    }
+    index
+}
+
+fn is_blank(byte: u8) -> bool {
+    byte == b' ' || byte == b'\n' || byte == b'\t' || byte == b'\r'
+}
+
+fn literal_of(number: i64) -> Option<Literal> {
+    match i32::try_from(number) {
+        Ok(number) => Literal::from_dimacs(number),
+        Err(_) => None,
+    }
+}

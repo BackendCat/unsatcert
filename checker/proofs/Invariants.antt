@@ -2,12 +2,15 @@ from RattleGenerated.Prelude use ThisTarget
 mod invariants ⦃this_target : ThisTarget⦄ where
 
 from Rattle.unsatcert.crate.given use
-  replay-given, follows-given, impl-Checker-add-given, impl-Checker-new-given, scan-given
+  dimacs-read_dimacs-given, dimacs-read_number-given, lrat-binary_number-given, lrat-count_blanks-given,
+  lrat-impl-StepReader-a-added-given, lrat-impl-StepReader-a-next-given, lrat-impl-StepReader-a-read_hints-given,
+  lrat-impl-StepReader-a-text_heading-given, lrat-line_length-given, lrat-read_lrat-given, lrat-text_number-given,
+  replay-given, follows-given, impl-Checker-add-given, impl-Checker-new-given, scan-given, verify-given
 from Rattle.unsatcert.specs use
   AllEntailed, AllFalse, AllFalseBut, Assignment, Entails, Forced, Formula, Older, clause_holds, formula_holds,
   values_of
 from Rattle.unsatcert.types use Literal
-from RattleGenerated.Prelude use None, Some, [], false, length, true, ⊤, ◌+◌, ◌-◌, ◌≡◌, ◌≤◌
+from RattleGenerated.Prelude use None, Some, [], false, length, true, ⊤, ◌*◌, ◌+◌, ◌-◌, ◌<◌, ◌^◌, ◌≡◌, ◌≤◌
 
 -- An assignment that satisfies the formula satisfies the clauses that are left, so each of them is entailed.
 abbrev pub impl-Checker-new {𝓁} : impl-Checker-new-given {𝓁, _}
@@ -61,3 +64,69 @@ abbrev pub replay {𝓁} : replay-given {𝓁, _}
 replay = record {
   loop-step = λ now. now.checker ≡ now.args.formula;
 }
+
+abbrev pub verify {𝓁} : verify-given {𝓁, _}
+verify = record { replay = λ now. ⊤; replay-measure = λ now. length now.steps.rest.now }
+
+-- The LRAT reader: only that it goes on, and stops.
+abbrev pub lrat-read_lrat {𝓁} : lrat-read_lrat-given {𝓁, _}
+lrat-read_lrat = record { loop-reader = λ now. ⊤; loop-reader-measure = λ now. length now.reader.rest.now }
+
+abbrev pub lrat-impl-StepReader-a-next {𝓁} : lrat-impl-StepReader-a-next-given {𝓁, _}
+lrat-impl-StepReader-a-next = record {
+  steps = λ now. length now.self.old.rest.now ≤ length now.args.self.old.rest.now;
+  steps-measure = λ now. length now.self.rest.now;
+}
+
+abbrev pub lrat-impl-StepReader-a-text_heading {𝓁} : lrat-impl-StepReader-a-text_heading-given {𝓁, _}
+lrat-impl-StepReader-a-text_heading = record {
+  comments = λ now. length now.self.old.rest.now ≤ length now.args.self.old.rest.now;
+  comments-measure = λ now. length now.self.rest.now;
+}
+
+abbrev pub lrat-impl-StepReader-a-added {𝓁} : lrat-impl-StepReader-a-added-given {𝓁, _}
+lrat-impl-StepReader-a-added = record {
+  literals = λ now. length now.self.old.rest.now < length now.args.self.old.rest.now;
+  literals-measure = λ now. length now.self.rest.now;
+  resolvents = λ now. length now.self.old.rest.now < length now.args.self.old.rest.now;
+  resolvents-measure = λ now. length now.self.rest.now;
+}
+
+abbrev pub lrat-impl-StepReader-a-read_hints {𝓁} : lrat-impl-StepReader-a-read_hints-given {𝓁, _}
+lrat-impl-StepReader-a-read_hints = record {
+  hints = λ now. length now.self.old.rest.now < length now.args.self.old.rest.now;
+  hints-measure = λ now. length now.self.rest.now;
+}
+
+abbrev pub lrat-binary_number {𝓁} : lrat-binary_number-given {𝓁, _}
+lrat-binary_number = record {
+  groups = λ now. now.index ≤ length now.bytes.now;
+  groups-measure = λ now. length now.bytes - now.index;
+}
+
+abbrev pub lrat-text_number {𝓁} : lrat-text_number-given {𝓁, _}
+lrat-text_number = record {
+  digits = λ now. (now.start ≤ now.index) × (now.index ≤ length now.bytes.now) × (now.magnitude ≤ 10 * 2 ^ 40 + 9);
+  digits-measure = λ now. length now.bytes - now.index;
+}
+
+abbrev pub lrat-count_blanks {𝓁} : lrat-count_blanks-given {𝓁, _}
+lrat-count_blanks = record {
+  blanks = λ now. now.index ≤ length now.bytes.now;
+  blanks-measure = λ now. length now.bytes - now.index;
+}
+
+abbrev pub lrat-line_length {𝓁} : lrat-line_length-given {𝓁, _}
+lrat-line_length = record {
+  line = λ now. now.index ≤ length now.bytes.now;
+  line-measure = λ now. length now.bytes - now.index;
+}
+
+abbrev pub dimacs-read_dimacs {𝓁} : dimacs-read_dimacs-given {𝓁, _}
+dimacs-read_dimacs = record {
+  loop-index = λ now. (now.start ≤ now.index) × (now.index ≤ length now.bytes.now);
+  loop-index-measure = λ now. length now.bytes - now.index;
+}
+
+abbrev pub dimacs-read_number {𝓁} : dimacs-read_number-given {𝓁, _}
+dimacs-read_number = record { loop-byte = λ now. now.value ≤ 2147483647 }

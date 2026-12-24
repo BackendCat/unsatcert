@@ -8,10 +8,10 @@ fn main() {
     let not_x = Literal { variable: 1, negated: true };
     let formula = vec![vec![x], vec![not_x]];
 
-    let derives_empty_clause = vec![Step::Add { id: 3, clause: vec![], hints: vec![1, 2] }];
+    let derives_empty_clause = vec![Step::Add { id: 3, clause: vec![], hints: vec![1, 2], resolvents: vec![] }];
     println!("{:?}", replay(formula.clone(), derives_empty_clause));
 
-    let one_hint_short = vec![Step::Add { id: 3, clause: vec![], hints: vec![1] }];
+    let one_hint_short = vec![Step::Add { id: 3, clause: vec![], hints: vec![1], resolvents: vec![] }];
     if let Err(failure) = replay(formula, one_hint_short) {
         println!("{failure}");
     }

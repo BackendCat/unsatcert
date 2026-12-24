@@ -28,7 +28,7 @@ mod tests {
     {
         let x = Literal { variable: 1, negated: false };
         let not_x = Literal { variable: 1, negated: true };
-        let empty_clause = Step::Add { id: 3, clause: vec![], hints: vec![1, 2] };
+        let empty_clause = Step::Add { id: 3, clause: vec![], hints: vec![1, 2], resolvents: vec![] };
         assert!(check(vec![vec![x], vec![not_x]], vec![empty_clause]));
     }
 
@@ -39,7 +39,7 @@ mod tests {
         let first = Literal { variable: 1, negated: false };
         let not_first = Literal { variable: 1, negated: true };
         let second = Literal { variable: 2, negated: false };
-        let refutation = || vec![Step::Add { id: 4, clause: vec![], hints: vec![1, 2, 3] }];
+        let refutation = || vec![Step::Add { id: 4, clause: vec![], hints: vec![1, 2, 3], resolvents: vec![] }];
 
         assert!(follows_from(vec![vec![first], vec![not_first, second]], second, refutation()));
         assert!(!follows_from(vec![vec![not_first, second]], second, refutation()));
