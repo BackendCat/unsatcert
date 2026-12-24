@@ -97,7 +97,7 @@ It reads LRAT text and DIMACS text. The `p cnf V C` line must agree with the bod
 count may be above 2147483647, the limit of solvers for a variable. The `%` line that ends SATLIB's files is refused, as
 CaDiCaL refuses it: remove it and what follows.
 
-CaDiCaL writes binary LRAT by default, so `--no-binary` is needed. We used CaDiCaL 3.1.1, commit
+CaDiCaL exits with 20 if the formula is unsatisfiable. It writes binary LRAT by default, so `--no-binary` is needed. We used CaDiCaL 3.1.1, commit
 `601d873c26b9061c6f35a5a39d59a18ed175010e`. Leave `--factor=1` off.
 
 ## Running the checks
