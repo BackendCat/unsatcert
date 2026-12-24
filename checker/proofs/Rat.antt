@@ -7,10 +7,10 @@ from std.List use [], ◌++◌, ◌∷◌
 from std.Option use some
 from std.Path use refl, subst, sym, ◌∙◌, ◌≡◌
 from Rattle.unsatcert.specs use
-  Assignment, CanJoin, Clause, Entails, Followed, Forced, Formula, Satisfies, Slots, Values, clause_holds, has, literal_holds,
-  negation, same_bool, same_literal, without
+  AllEntailed, Assignment, CanJoin, Clause, Entails, Followed, Forced, Formula, Satisfies, Slots, Values, Widens, clause_holds,
+  has, is_false, literal_holds, negation, same_bool, same_literal, without
 from Rattle.unsatcert.types use Literal
-from Rattle.unsatcert.crate.proofs.Chain use value_of_false
+from Rattle.unsatcert.crate.proofs.Chain use conflict, value_of_false
 from Rattle.unsatcert.crate.proofs.Kept use Every, live, live_entails, live_holds
 
 abbrev pub flip : Assignment → Literal → Assignment
@@ -68,6 +68,28 @@ flip_resolvent b pivot (l ∷ rest) holds =
 pub clause_append : (a : Assignment) (one two : Clause) → clause_holds a (one ++ two) ≡ (clause_holds a one || clause_holds a two)
 clause_append a [] two = refl
 clause_append a (l ∷ rest) two = grind_qf (clause_append a rest two)
+
+pub widens_followed : (slots : Slots) (wide narrow more : Clause) → Widens slots wide narrow → Followed slots (wide ++ more) →
+  Followed slots (narrow ++ more)
+widens_followed slots wide narrow more widens followed formula entailed a sat =
+  go (clause_holds a narrow) refl
+  where
+    go : (t : Bool) → clause_holds a narrow ≡ t → clause_holds a (narrow ++ more) ≡ true
+    go true holds = let parts = clause_append a narrow more in grind_qf only (parts, holds)
+    go false falsified =
+      let parts = clause_append a narrow more in
+      let wide_parts = clause_append a wide more in
+      let wide_false = widens formula entailed a sat falsified in
+      let whole = followed formula entailed a sat in
+      grind_qf only (parts, wide_parts, wide_false, whole)
+
+pub widens_push : (slots : Slots) (wide narrow : Clause) (l : Literal) (values : Values) → Widens slots wide narrow →
+  ((formula : Formula) → AllEntailed formula slots → Forced formula narrow values) → is_false values l →
+  Widens slots (wide ++ [ l ]) narrow
+widens_push slots wide narrow l values widens forced false_there formula entailed a sat falsified =
+  let before = widens formula entailed a sat falsified in
+  let last = conflict values a [ l ] (forced formula entailed a sat falsified) (false_there, tt) in
+  clause_append a wide [ l ] ∙ grind_qf only (before, last)
 
 -- The hints show that each stored clause with the pivot negated, joined with the new clause, follows.
 abbrev pub ResolventsFollow : Slots → (pivot : Literal) (clause : Clause) → Type 0

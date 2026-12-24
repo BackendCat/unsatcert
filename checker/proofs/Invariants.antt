@@ -6,10 +6,10 @@ from Rattle.unsatcert.crate.given use
   dimacs-has_stray_return-given, dimacs-read_dimacs-given, dimacs-read_number-given, lrat-binary_number-given, lrat-count_blanks-given,
   lrat-impl-StepReader-a-added-given, lrat-impl-StepReader-a-next-given, lrat-impl-StepReader-a-read_hints-given,
   lrat-impl-StepReader-a-text_heading-given, lrat-line_length-given, lrat-read_lrat-given, lrat-text_number-given,
-  add_marks-given, count_variables-given, follows-given, has-given, impl-Checker-new-given, replay-given, reserve-given, resolvent-given,
-  resolvents_follow-given, scan-given, verify-given
+  add_marks-given, count_variables-given, false_negation-given, follows-given, has-given, impl-Checker-new-given, replay-given, reserve-given, resolvent-given,
+  resolvents_follow-given, scan-given, verify-given, widened-given
 from Rattle.unsatcert.specs use
-  AllEntailed, AllFalse, AllFalseBut, Assignment, Clause, Entails, Followed, Forced, Formula, Older, Within, clause_holds,
+  AllEntailed, AllFalse, AllFalseBut, Assignment, Clause, Entails, Followed, Forced, Formula, Older, Widens, Within, clause_holds,
   formula_holds, has as has_literal, negation, values_of, without
 from Rattle.unsatcert.specs.Dimacs use Dimacs, digits, has_stray_return, starts_with_newline
 from Rattle.unsatcert.specs.Reading use read, start
@@ -80,9 +80,15 @@ resolvents_follow = record {
   scan = λ now.
     (0 < now.stamp.old) × Older now.marks.old now.stamp.old
     × ((i : ℕ) (c : Clause) → i < now.id → get_elem? now.slots.now i ≡ Some (Some c) → has_literal (negation now.pivot) c ≡ true
-       → Followed now.slots.now (now.candidate.now ++ without (negation now.pivot) c));
+       → Followed now.slots.now (now.wide ++ without (negation now.pivot) c));
   scan-measure = λ now. length now.slots - now.id;
 }
+
+abbrev pub widened {𝓁} : widened-given {𝓁, _}
+widened = record { loop-hint = λ now. Widens now.slots.now now.wide now.candidate.now }
+
+abbrev pub false_negation {𝓁} : false_negation-given {𝓁, _}
+false_negation = record { loop-literal = λ now. ⊤ }
 
 abbrev pub has {𝓁} : has-given {𝓁, _}
 has = record { loop-literal = λ now. has_literal now.wanted now.clause.now ≡ has_literal now.wanted now.literal-iterator }

@@ -165,10 +165,11 @@ impl Checker {
     {
         check_id(self.slots.len(), id)?;
         let variable_count = count_variables(self.variable_count, &clause)?;
+        let step = self.stamp;
         match follows(&self.slots, &mut self.marks, &mut self.stamp, &clause, hints) {
             Ok(()) => {}
             Err(Rejection::NoConflict) => {
-                resolvents_follow(&self.slots, &mut self.marks, &mut self.stamp, &clause, hints, resolvents)?;
+                resolvents_follow(&self.slots, &mut self.marks, &mut self.stamp, step, &clause, hints, resolvents)?;
                 self.implied = false;
             }
             Err(rejection) => return Err(rejection),
@@ -441,6 +442,10 @@ fn follows(
     ensures started { 0 < stamp.new }
     ensures older { specs.Older marks.new stamp.new }
     ensures derived { result ≡ Ok tt → specs.Followed slots.now candidate.now }
+    ensures no_conflict {
+        result ≡ Err types.NoConflict → (formula : specs.Formula) → specs.AllEntailed formula slots.now
+        → specs.Forced formula candidate.now (specs.values_of marks.new stamp.old)
+    }
 {
     let step = *stamp;
     if step == usize::MAX {
@@ -467,18 +472,62 @@ fn follows(
     Err(Rejection::NoConflict)
 }
 
+/// The negation of the first literal that this step recorded as true. A clause that was unit has no other but its repeats.
+fn false_negation(clause: &[Literal], marks: &[(usize, bool)], step: usize) -> Option<Literal>
+    ensures { (l : types.Literal) → result ≡ Some l → specs.is_false (specs.values_of marks.now step) l }
+{
+    for &literal in clause {
+        let negation = Literal { variable: literal.variable, negated: !literal.negated };
+        if is_false(marks, step, negation) {
+            return Some(negation);
+        }
+    }
+    None
+}
+
+/// `candidate`, and the negation of each literal that `hints` forced at `step`. To derive this clause, or a longer one, is as
+/// good as to derive the candidate, and `hints` need not be followed again for it.
+fn widened(
+    slots: &[Option<Clause>],
+    marks: &[(usize, bool)],
+    step: usize,
+    candidate: &[Literal],
+    hints: &[usize],
+) -> Clause
+    requires {
+        (formula : specs.Formula) → specs.AllEntailed formula slots.now
+        → specs.Forced formula candidate.now (specs.values_of marks.now step)
+    }
+    ensures { specs.Widens slots.now result candidate.now }
+{
+    let mut wide = candidate.to_vec();
+    for &hint in hints {
+        if let Some(Some(stored)) = slots.get(hint) {
+            if let Some(negation) = false_negation(stored, marks, step) {
+                wide.push(negation);
+            }
+        }
+    }
+    wide
+}
+
 /// The RAT rule for the candidate's first literal. Each stored clause with its negation is joined with the candidate and
-/// refuted on its own, from `hints` on, so that `follows` is all that has to be right.
+/// refuted on its own, so that `follows` is all that has to be right. `step` is where `hints` gave no conflict.
 fn resolvents_follow(
     slots: &[Option<Clause>],
     marks: &mut Vec<(usize, bool)>,
     stamp: &mut usize,
+    step: usize,
     candidate: &[Literal],
     hints: &[usize],
     resolvents: &[Resolvent],
 ) -> Result<(), Rejection>
     requires started { 0 < stamp.old }
     requires older { specs.Older marks.old stamp.old }
+    requires forced {
+        (formula : specs.Formula) → specs.AllEntailed formula slots.now
+        → specs.Forced formula candidate.now (specs.values_of marks.old step)
+    }
     ensures started { 0 < stamp.new }
     ensures older { specs.Older marks.new stamp.new }
     ensures joins { result ≡ Ok tt → (0 < length candidate.now) × specs.CanJoin slots.now candidate.now }
@@ -488,13 +537,13 @@ fn resolvents_follow(
     }
     let pivot = candidate[0];
     let opposite = Literal { variable: pivot.variable, negated: !pivot.negated };
+    let wide = widened(slots, marks, step, candidate, hints);
     let mut id = 0;
     'scan: while id < slots.len() {
         if let Some(stored) = &slots[id] {
             if has(stored, opposite) {
-                let resolvent = resolvent(candidate, stored, opposite);
-                let all_hints = hints_for(id, hints, resolvents);
-                if follows(slots, marks, stamp, &resolvent, &all_hints).is_err() {
+                let resolvent = resolvent(&wide, stored, opposite);
+                if follows(slots, marks, stamp, &resolvent, hints_for(id, resolvents)).is_err() {
                     return Err(Rejection::ResolventNotRefuted { clause: id });
                 }
             }
@@ -534,16 +583,14 @@ fn resolvent(candidate: &[Literal], stored: &[Literal], opposite: Literal) -> Cl
     joined
 }
 
-/// The step's own hints, then those that `resolvents` has for the clause `id`. Wrong hints only make `follows` fail.
-fn hints_for(id: usize, hints: &[usize], resolvents: &[Resolvent]) -> Vec<usize> {
-    let mut joined = hints.to_vec();
+/// Those of the first resolvent for the clause `id`, if there is one. Wrong hints only make `follows` fail.
+fn hints_for(id: usize, resolvents: &[Resolvent]) -> &[usize] {
     for resolvent in resolvents {
         if resolvent.clause == id {
-            joined.extend_from_slice(&resolvent.hints);
-            return joined;
+            return &resolvent.hints;
         }
     }
-    joined
+    &[]
 }
 
 #[cfg(test)]

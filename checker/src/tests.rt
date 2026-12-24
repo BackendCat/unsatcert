@@ -238,6 +238,31 @@ fn uses_the_hints_of_each_resolvent()
     assert!(checker.add_rat(5, vec![], &[], &[]) == Err(Rejection::NoConflict));
 }
 
+/// The step's own hint gives x5. One resolvent has x5 itself, and the other needs it for its one hint.
+#[test]
+fn a_resolvent_starts_from_what_the_steps_own_hints_gave()
+    panics_only_if { ⊤ }
+{
+    let formula = || vec![vec![pos(1), pos(5)], vec![neg(1), pos(5)], vec![neg(1), pos(6)], vec![neg(5), pos(6)]];
+    let needs_x5 = [Resolvent { clause: 3, hints: vec![4] }];
+    assert!(Checker::new(formula()).add_rat(5, vec![pos(1)], &[1], &needs_x5) == Ok(()));
+    assert!(Checker::new(formula()).add_rat(5, vec![pos(1)], &[], &needs_x5) == Err(Rejection::ResolventNotRefuted { clause: 2 }));
+    assert!(Checker::new(formula()).add_rat(5, vec![pos(1)], &[1], &[]) == Err(Rejection::ResolventNotRefuted { clause: 3 }));
+}
+
+/// The first of two groups for one clause counts, so here order matters.
+#[test]
+fn takes_the_first_of_two_groups_for_a_clause()
+    panics_only_if { ⊤ }
+{
+    let formula = || vec![vec![neg(1), pos(2)], vec![pos(2), pos(4)]];
+    let good = || Resolvent { clause: 1, hints: vec![2] };
+    let bad = || Resolvent { clause: 1, hints: vec![99] };
+    assert!(Checker::new(formula()).add_rat(3, vec![pos(1), pos(4)], &[], &[good(), bad()]) == Ok(()));
+    let refused = Err(Rejection::ResolventNotRefuted { clause: 1 });
+    assert!(Checker::new(formula()).add_rat(3, vec![pos(1), pos(4)], &[], &[bad(), good()]) == refused);
+}
+
 #[test]
 fn a_rat_step_does_not_look_at_removed_clauses()
     panics_only_if { ⊤ }

@@ -69,6 +69,12 @@ AllEntailed formula slots = (i : ℕ) (c : Clause) → get_elem? slots i ≡ som
 abbrev pub Followed : Slots → Clause → Type 0
 Followed slots candidate = (formula : Formula) → AllEntailed formula slots → Entails formula candidate
 
+-- Whatever satisfies the formula and not `narrow` does not satisfy `wide` either, though that has more literals.
+abbrev pub Widens : Slots → (wide narrow : Clause) → Type 0
+Widens slots wide narrow =
+  (formula : Formula) → AllEntailed formula slots → (a : Assignment) → formula_holds a formula ≡ true
+  → clause_holds a narrow ≡ false → clause_holds a wide ≡ false
+
 abbrev pub Satisfies : Assignment → Slots → Type 0
 Satisfies a slots = (i : ℕ) (c : Clause) → get_elem? slots i ≡ some (some c) → clause_holds a c ≡ true
 

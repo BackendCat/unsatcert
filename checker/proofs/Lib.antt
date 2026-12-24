@@ -13,14 +13,14 @@ from Rattle.unsatcert.crate.needs use
   impl-Checker-new-fill-preserved-goal, impl-Checker-new-invariant_of-result-goal, impl-Checker-new-loop-clause-init-goal,
   impl-Checker-new-loop-clause-preserved-goal, impl-Checker-remove-invariant_of-self-goal, mark-at-returns-clause-older,
   mark-returns-clause-older-goal, mark-returns-clause-written-goal, reserve-reserve-preserved-goal,
-  resolvent-loop-literal-preserved-goal, resolvent-returns-goal, resolvents_follow-returns-clause-joins-goal
+  resolvent-loop-literal-preserved-goal, resolvent-returns-goal, resolvents_follow-returns-clause-joins-goal, widened-loop-hint-preserved-goal
 from Rattle.unsatcert.crate.proofs.Chain use
   candidate_head, derive_conflict, derive_unit, entails_empty, formula_head, refuted, store_empty, store_gap, store_push
 from Rattle.unsatcert.crate.proofs.Describing use read_describes
 from Rattle.unsatcert.crate.proofs.Kept use
   below_length, empty_refutes, every_set, follows_joins, keeps_formula, keeps_joined, keeps_within, within_clear, within_gap,
   within_refl
-from Rattle.unsatcert.crate.proofs.Rat use ResolventsFollow, joins_on_first, tautology
+from Rattle.unsatcert.crate.proofs.Rat use ResolventsFollow, joins_on_first, tautology, widens_followed, widens_push
 from Rattle.unsatcert.crate.proofs.Scanning use
   at_end, at_newline, at_space, at_tab, header_is, in_word, nothing_between, one_more_between, return_dropped, return_kept
 from Rattle.unsatcert.crate.proofs.Stamps use forced_records, older_push, older_write, records_write, values_push
@@ -288,8 +288,20 @@ resolvents_follow-returns-clause-joins known _ =
   let pivot = known.element-candidate.value in
   let some_literal : 0 < length candidate = grind_qf only (known.is_empty.ensures.value, known.if-is_empty.is) in
   let all : ResolventsFollow slots pivot candidate =
-    λ i c at. known.scan.invariant.2 i c (below_length slots i c at (grind_qf only (known.scan-test.is, known.len.ensures.value))) at in
+    λ i c at meets. widens_followed slots known.widened-wide.result candidate _ known.widened-wide.ensures.value
+      (known.scan.invariant.2 i c (below_length slots i c at (grind_qf only (known.scan-test.is, known.len.ensures.value))) at
+        meets) in
   (some_literal, joins_on_first slots candidate pivot known.element-candidate.is all)
+
+pub widened-loop-hint-preserved {𝓁} : widened-loop-hint-preserved-goal {𝓁}
+widened-loop-hint-preserved known = elim known.after-match-get.branch [
+    inr way ↦ rw way.wide-is known.loop-hint.invariant
+  | inl found ↦ elim found.after-match-false_negation.branch [
+        inr way ↦ rw (found.wide-is, way.wide-is) known.loop-hint.invariant
+      | inl way ↦ rw (found.wide-is, way.wide-is, way.push.ensures.value)
+          (widens_push known.args.slots.now known.loop-hint.wide known.args.candidate.now way.in-Some-false_negation.field-0
+            (values_of known.args.marks.now known.args.step) known.loop-hint.invariant known.requires
+            (found.false_negation.ensures.value _ way.in-Some-false_negation.is)) ] ]
 
 pub resolvent-loop-literal-preserved {𝓁} : resolvent-loop-literal-preserved-goal {𝓁}
 resolvent-loop-literal-preserved known =
