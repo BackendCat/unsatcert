@@ -1,13 +1,14 @@
 -- The specification says neither "always" nor "never".
 
-from Prim.Native.Nat use ◌+◌, ◌≤◌
+from Prim.Native.Nat use suc, zero, ◌+◌, ◌≤◌
 from native.List use length
 from std.Bool use Bool, false, false≢true, true
 from std.List use List, [], ◌∷◌
 from std.Option use Option, none, some
 from std.Path use refl, sym, ◌≡◌
 
-from Rattle.unsatcert.specs use AllEntailed, Clause, Formula, Unsatisfiable, formula_holds
+from Rattle.unsatcert.crate.proofs.Rat use ResolventsFollow, joins_on_first
+from Rattle.unsatcert.specs use AllEntailed, CanJoin, Clause, Formula, Unsatisfiable, formula_holds
 
 abbrev pub contradiction : Formula
 contradiction = [ [ record { variable = 1; negated = false } ], [ record { variable = 1; negated = true } ] ]
@@ -32,3 +33,14 @@ length_bounds_hold_of_unentailed_store = (omega, omega, omega)
 
 pub unentailed_store_is_not_all_entailed : AllEntailed [ [ record { variable = 1; negated = false } ] ] unentailed_slots → ⊥
 unentailed_store_is_not_all_entailed all = false≢true (all 1 [] refl (λ _. true) refl)
+
+-- After a RAT step no promise about the added clause is left. For the formula `x1`: once its clause is removed, `not x1` is a
+-- correct RAT step, since no stored clause names x1. The formula and the added clause contradict each other, so not even
+-- "the formula stays satisfiable with it" is true.
+pub joins_after_removal : CanJoin [ none, none ] [ record { variable = 1; negated = true } ]
+joins_after_removal = joins_on_first [ none, none ] [ record { variable = 1; negated = true } ] (record { variable = 1; negated = true }) refl nothing_stored
+  where
+    nothing_stored : ResolventsFollow [ none, none ] (record { variable = 1; negated = true }) [ record { variable = 1; negated = true } ]
+    nothing_stored zero c at _ = absurd (grind only at)
+    nothing_stored (suc zero) c at _ = absurd (grind only at)
+    nothing_stored (suc (suc i)) c at _ = absurd (grind only at)

@@ -1,6 +1,3 @@
 pub mod types
 pub mod specs
-pub mod Chain
-pub mod Stamps
-pub mod Examples
-pub mod Headline
+pub mod crate

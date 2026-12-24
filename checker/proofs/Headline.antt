@@ -1,23 +1,38 @@
 -- What the clauses of `Checker` give together, over any number of calls in any order. For one certificate read from the start,
 -- `replay` in `src/lib.rt` says it of the code itself.
-
-from Prim.Native.Nat use suc, zero, ℕ
 from std.Bool use Bool, true
-from std.Path use subst, ◌∙◌, ◌≡◌
+from std.Path use ap, refl, subst, ◌∙◌, ◌≡◌
+from Rattle.unsatcert.specs use Clause, Entails, Formula, Replay, Unsatisfiable
 
-from Rattle.unsatcert.specs use Formula, Unsatisfiable
+-- The clauses of the three calls that change a checker, with the model before and after. `accepted` is "the call returned Ok".
 
--- `new` makes the model the given formula, `add` and `remove` leave it as it is, and `is_refuted` answers true only for an
--- unsatisfiable model: so a true answer after `n` calls is a true answer about the formula given to `new`.
-pub headline :
-  (formula : Formula) (model_after : ℕ → Formula)
-  → model_after zero ≡ formula
-  → ((calls : ℕ) → model_after (suc calls) ≡ model_after calls)
-  → (calls : ℕ) (answer : Bool)
-  → (answer ≡ true → Unsatisfiable (model_after calls))
-  → answer ≡ true → Unsatisfiable formula
-headline formula model_after made kept calls answer clause said = subst Unsatisfiable (back calls) (clause said)
-  where
-    back : (calls : ℕ) → model_after calls ≡ formula
-    back zero = made
-    back (suc calls) = kept calls ∙ back calls
+abbrev pub Adds : (accepted : Bool) → Clause → Replay → Replay → Type 0
+Adds accepted clause old new = (new ≡ old) × (accepted ≡ true → old.implied ≡ true → Entails old.formula clause)
+
+abbrev pub AddsRat : (accepted : Bool) → Clause → Replay → Replay → Type 0
+AddsRat accepted clause old new =
+  (new.formula ≡ old.formula)
+  × (new.implied ≡ true → old.implied ≡ true)
+  × (accepted ≡ true → new.implied ≡ true → Entails old.formula clause)
+
+abbrev pub Removes : Replay → Replay → Type 0
+Removes old new = new ≡ old
+
+-- Any calls in any order, whatever each of them returned.
+pub data Calls : Replay → Replay → Type 0 where
+  done : {now : Replay} → Calls now now
+  add : {old new last : Replay} (accepted : Bool) (clause : Clause) → Adds accepted clause old new → Calls new last → Calls old last
+  add_rat : {old new last : Replay} (accepted : Bool) (clause : Clause) → AddsRat accepted clause old new → Calls new last → Calls old last
+  remove : {old new last : Replay} → Removes old new → Calls new last → Calls old last
+
+pub same_formula : (old last : Replay) → Calls old last → last.formula ≡ old.formula
+same_formula old last done = refl
+same_formula old last (add {new = new} _ _ (same, _) rest) = same_formula new last rest ∙ ap (λ replay. replay.formula) same
+same_formula old last (add_rat {new = new} _ _ (same, _, _) rest) = same_formula new last rest ∙ same
+same_formula old last (remove {new = new} same rest) = same_formula new last rest ∙ ap (λ replay. replay.formula) same
+
+-- A true answer of `is_refuted` after any calls, RAT steps among them, is about the formula given to `new`.
+pub headline : (formula : Formula) (last : Replay) → Calls (record { formula = formula; implied = true }) last →
+  (refuted : Bool) → (refuted ≡ true → Unsatisfiable last.formula) → refuted ≡ true → Unsatisfiable formula
+headline formula last calls refuted clause said =
+  subst Unsatisfiable (same_formula (record { formula = formula; implied = true }) last calls) (clause said)

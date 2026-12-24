@@ -1,0 +1,120 @@
+-- Why a RAT step leaves the store satisfiable, and why one ordinary propagation for each resolvent is enough to check it.
+from Prim.Native.Nat use ℕ
+from native.Bool use eqb
+from native.List use get_elem?
+from std.Bool use Bool, cond, false, false≢true, not, true, ◌&&◌, ◌||◌
+from std.List use [], ◌++◌, ◌∷◌
+from std.Option use some
+from std.Path use refl, subst, sym, ◌∙◌, ◌≡◌
+from Rattle.unsatcert.specs use
+  Assignment, CanJoin, Clause, Entails, Followed, Forced, Formula, Satisfies, Slots, Values, clause_holds, has, literal_holds,
+  negation, same_bool, same_literal, without
+from Rattle.unsatcert.types use Literal
+from Rattle.unsatcert.crate.proofs.Chain use value_of_false
+from Rattle.unsatcert.crate.proofs.Kept use Every, live, live_entails, live_holds
+
+abbrev pub flip : Assignment → Literal → Assignment
+flip b pivot = λ v. cond (eqb v pivot.variable) (not pivot.negated) (b v)
+
+flip_pivot : (b : Assignment) (pivot : Literal) → literal_holds (flip b pivot) pivot ≡ true
+flip_pivot b pivot = go (eqb pivot.variable pivot.variable) (grind) pivot.negated
+  where
+    go : (t : Bool) → t ≡ true → (n : Bool) →
+      cond n (not (cond t (not n) (b pivot.variable))) (cond t (not n) (b pivot.variable)) ≡ true
+    go true _ true = refl
+    go true _ false = refl
+    go false e _ = absurd (false≢true e)
+
+flip_other : (b : Assignment) (pivot l : Literal) → same_literal l (negation pivot) ≡ false →
+  literal_holds b l ≡ true → literal_holds (flip b pivot) l ≡ true
+flip_other b pivot l = go (eqb l.variable pivot.variable) l.negated pivot.negated (b l.variable)
+  where
+    go : (t n m x : Bool) → (t && same_bool n (not m)) ≡ false → cond n (not x) x ≡ true →
+      cond n (not (cond t (not m) x)) (cond t (not m) x) ≡ true
+    go false n m x _ holds = holds
+    go true true true x _ _ = refl
+    go true true false x other _ = absurd (false≢true (sym other))
+    go true false true x other _ = absurd (false≢true (sym other))
+    go true false false x _ _ = refl
+
+flip_apart : (b : Assignment) (pivot : Literal) (c : Clause) → has (negation pivot) c ≡ false →
+  clause_holds b c ≡ true → clause_holds (flip b pivot) c ≡ true
+flip_apart b pivot [] _ holds = holds
+flip_apart b pivot (l ∷ rest) apart holds =
+  go (same_literal l (negation pivot)) (literal_holds b l) (flip_other b pivot l) (flip_apart b pivot rest) apart holds
+  where
+    go : (s h : Bool) → (s ≡ false → h ≡ true → literal_holds (flip b pivot) l ≡ true)
+      → (has (negation pivot) rest ≡ false → clause_holds b rest ≡ true → clause_holds (flip b pivot) rest ≡ true)
+      → (s || has (negation pivot) rest) ≡ false → (h || clause_holds b rest) ≡ true
+      → (literal_holds (flip b pivot) l || clause_holds (flip b pivot) rest) ≡ true
+    go true h head tail e _ = absurd (false≢true (sym e))
+    go false true head tail _ _ = let first = head refl refl in grind_qf only (first)
+    go false false head tail e holds = let later = tail e holds in grind_qf only (later)
+
+flip_resolvent : (b : Assignment) (pivot : Literal) (c : Clause) → clause_holds b (without (negation pivot) c) ≡ true →
+  clause_holds (flip b pivot) c ≡ true
+flip_resolvent b pivot [] holds = holds
+flip_resolvent b pivot (l ∷ rest) holds =
+  go (same_literal l (negation pivot)) (literal_holds b l) refl (flip_other b pivot l) (flip_resolvent b pivot rest) holds
+  where
+    go : (s h : Bool) → literal_holds b l ≡ h → (s ≡ false → h ≡ true → literal_holds (flip b pivot) l ≡ true)
+      → (clause_holds b (without (negation pivot) rest) ≡ true → clause_holds (flip b pivot) rest ≡ true)
+      → clause_holds b (cond s (without (negation pivot) rest) (l ∷ without (negation pivot) rest)) ≡ true
+      → (literal_holds (flip b pivot) l || clause_holds (flip b pivot) rest) ≡ true
+    go true h _ head tail e = let later = tail e in grind_qf only (later)
+    go false true _ head tail _ = let first = head refl refl in grind_qf only (first)
+    go false false is head tail e = let later = tail (grind_qf only (is, e)) in grind_qf only (later)
+
+pub clause_append : (a : Assignment) (one two : Clause) → clause_holds a (one ++ two) ≡ (clause_holds a one || clause_holds a two)
+clause_append a [] two = refl
+clause_append a (l ∷ rest) two = grind_qf (clause_append a rest two)
+
+-- The hints show that each stored clause with the pivot negated, joined with the new clause, follows.
+abbrev pub ResolventsFollow : Slots → (pivot : Literal) (clause : Clause) → Type 0
+ResolventsFollow slots pivot clause =
+  Every (λ c. has (negation pivot) c ≡ true → Followed slots (clause ++ without (negation pivot) c)) slots
+
+-- THE RAT THEOREM. If the store's assignment falsifies the new clause, turning the pivot over repairs that, and each stored
+-- clause that needed the pivot as it was has another true literal.
+pub resolvents_join : (slots : Slots) (pivot : Literal) (rest : Clause) →
+  ResolventsFollow slots pivot (pivot ∷ rest) → CanJoin slots (pivot ∷ rest)
+resolvents_join slots pivot rest follow b old = go (clause_holds b (pivot ∷ rest)) refl
+  where
+    turned : clause_holds b (pivot ∷ rest) ≡ false → Satisfies (flip b pivot) slots
+    turned falsified j c at = by_case (has (negation pivot) c) refl
+      where
+        by_case : (h : Bool) → has (negation pivot) c ≡ h → clause_holds (flip b pivot) c ≡ true
+        by_case false apart = flip_apart b pivot c apart (old j c at)
+        by_case true meets =
+          let whole = follow j c at meets (live slots) (live_entails slots) b (live_holds b slots old) in
+          let parts = clause_append b (pivot ∷ rest) (without (negation pivot) c) in
+          flip_resolvent b pivot c (grind_qf only (whole, parts, falsified))
+    go : (t : Bool) → clause_holds b (pivot ∷ rest) ≡ t →
+      (d : Assignment) × Satisfies d slots × (clause_holds d (pivot ∷ rest) ≡ true)
+    go true holds = (b, old, holds)
+    go false falsified = (flip b pivot, turned falsified, (let first = flip_pivot b pivot in grind_qf only (first)))
+
+pub joins_on_first : (slots : Slots) (clause : Clause) (pivot : Literal) → get_elem? clause 0 ≡ some pivot →
+  ResolventsFollow slots pivot clause → CanJoin slots clause
+joins_on_first slots [] pivot first follow = absurd (grind only first)
+joins_on_first slots (l ∷ rest) pivot first follow =
+  let same : pivot ≡ l = grind only first in
+  resolvents_join slots l rest (subst (λ p. ResolventsFollow slots p (l ∷ rest)) same follow)
+
+-- A candidate that names a variable in both ways follows from anything, so `follows` may stop there with success. It finds
+-- this out while it marks the candidate: the variable already has the other value.
+pub tautology : (formula : Formula) (candidate : Clause) (values : Values) (l : Literal) (rest : Clause) →
+  Forced formula candidate values →
+  ((a : Assignment) → clause_holds a candidate ≡ false → clause_holds a (l ∷ rest) ≡ false) →
+  values l.variable ≡ some (not l.negated) → Entails formula candidate
+tautology formula candidate values l rest forced left recorded a sat = go (clause_holds a candidate) refl
+  where
+    apart : (n : Bool) → n ≡ not n → ⊥
+    apart true e = false≢true (sym e)
+    apart false e = false≢true e
+    head_false : clause_holds a candidate ≡ false → literal_holds a l ≡ false
+    head_false falsified = let both = left a falsified in grind_qf only (both)
+    go : (t : Bool) → clause_holds a candidate ≡ t → t ≡ true
+    go true _ = refl
+    go false falsified = absurd (apart l.negated
+      (sym (value_of_false a l (head_false falsified)) ∙ forced a sat falsified l.variable (not l.negated) recorded))

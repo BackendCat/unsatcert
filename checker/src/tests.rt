@@ -165,11 +165,67 @@ fn rejects_an_unknown_hint()
 }
 
 #[test]
-fn rejects_a_variable_that_the_formula_lacks()
+fn accepts_a_new_variable_unless_it_is_far_above_the_others()
     panics_only_if { ⊤ }
 {
     let mut checker = Checker::new(four_binary_clauses());
-    assert!(refuses(&mut checker, 5, vec![pos(9)], &[1], Rejection::UnknownVariable));
+    assert!(adds(&mut checker, 5, vec![pos(2), pos(9)], &[1, 2]));
+    assert!(refuses(&mut checker, 6, vec![pos(20_000_000)], &[1], Rejection::TooManySkippedVariables));
+}
+
+#[test]
+fn accepts_a_tautology_without_hints()
+    panics_only_if { ⊤ }
+{
+    let mut checker = Checker::new(four_binary_clauses());
+    assert!(adds(&mut checker, 5, vec![pos(1), neg(2), neg(1)], &[]));
+}
+
+fn adds_rat(checker: &mut Checker, id: usize, clause: Clause, resolvents: &[Resolvent]) -> bool {
+    checker.add_rat(id, clause, &[], resolvents).is_ok()
+}
+
+/// `x3` is defined as "x1 or x2" by three clauses, none of which follows from the formula.
+#[test]
+fn accepts_the_definition_of_a_new_variable()
+    panics_only_if { ⊤ }
+{
+    let mut checker = Checker::new(four_binary_clauses());
+    assert!(refuses(&mut checker, 5, vec![pos(3), neg(1)], &[], Rejection::NoConflict));
+    assert!(adds_rat(&mut checker, 5, vec![pos(3), neg(1)], &[]));
+    assert!(adds_rat(&mut checker, 6, vec![pos(3), neg(2)], &[]));
+    let each_refuted_at_once = [Resolvent { clause: 6, hints: vec![] }, Resolvent { clause: 5, hints: vec![] }];
+    assert!(adds_rat(&mut checker, 7, vec![neg(3), pos(1), pos(2)], &each_refuted_at_once));
+    assert!(!checker.is_refuted());
+    assert!(adds(&mut checker, 8, vec![pos(1)], &[1, 3]));
+    assert!(adds(&mut checker, 9, vec![], &[8, 2, 4]));
+    assert!(checker.is_refuted());
+}
+
+#[test]
+fn uses_the_hints_of_each_resolvent()
+    panics_only_if { ⊤ }
+{
+    let formula = || vec![vec![neg(1), pos(2)], vec![neg(1), pos(3)], vec![pos(2), pos(4)], vec![pos(3), pos(4)]];
+    let mut checker = Checker::new(formula());
+    let resolvents = [Resolvent { clause: 2, hints: vec![4] }, Resolvent { clause: 1, hints: vec![3] }];
+    assert!(adds_rat(&mut checker, 5, vec![pos(1), pos(4)], &resolvents));
+
+    let mut checker = Checker::new(formula());
+    let without_the_first = [Resolvent { clause: 2, hints: vec![4] }];
+    assert!(checker.add_rat(5, vec![pos(1), pos(4)], &[], &without_the_first) == Err(Rejection::ResolventNotRefuted { clause: 1 }));
+    assert!(checker.add_rat(5, vec![], &[], &[]) == Err(Rejection::NoConflict));
+}
+
+#[test]
+fn a_rat_step_does_not_look_at_removed_clauses()
+    panics_only_if { ⊤ }
+{
+    let mut checker = Checker::new(vec![vec![pos(1)]]);
+    assert!(checker.add_rat(2, vec![neg(1)], &[], &[]) == Err(Rejection::ResolventNotRefuted { clause: 1 }));
+    checker.remove(1);
+    assert!(adds_rat(&mut checker, 2, vec![neg(1)], &[]));
+    assert!(!checker.is_refuted());
 }
 
 #[test]
@@ -282,7 +338,7 @@ fn replay_names_the_step_that_was_not_accepted()
         Step::Remove(1),
         Step::Add { id: 6, clause: vec![neg(2)], hints: vec![3], resolvents: vec![] },
     ];
-    assert!(replay(four_binary_clauses(), steps) == Err(Failure::Rejected { step: 2, id: 6, reason: Rejection::NoConflict }));
+    assert!(replay(four_binary_clauses(), steps) == Err(Failure::Rejected { step: 2, id: 6, reason: Rejection::ResolventNotRefuted { clause: 2 } }));
 }
 
 #[test]
@@ -414,6 +470,6 @@ fn verifies_the_bytes_of_two_files()
     assert!(verify(b"p cnf 1 1\n", b"") == Err(Refusal::Formula(NotDimacs::WrongClauseCount)));
     assert!(verify(FOUR_BINARY_CLAUSES, b"") == Err(Refusal::Proof(Failure::NoEmptyClause)));
     assert!(verify(FOUR_BINARY_CLAUSES, b"5") == Err(Refusal::Certificate(NotLrat { offset: 1 })));
-    let rejected = Failure::Rejected { step: 0, id: 5, reason: Rejection::NoConflict };
+    let rejected = Failure::Rejected { step: 0, id: 5, reason: Rejection::ResolventNotRefuted { clause: 4 } };
     assert!(verify(FOUR_BINARY_CLAUSES, b"5 2 0 1 0\n") == Err(Refusal::Proof(rejected)));
 }

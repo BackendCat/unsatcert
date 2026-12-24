@@ -5,12 +5,14 @@ from Rattle.unsatcert.crate.given use
   dimacs-read_dimacs-given, dimacs-read_number-given, lrat-binary_number-given, lrat-count_blanks-given,
   lrat-impl-StepReader-a-added-given, lrat-impl-StepReader-a-next-given, lrat-impl-StepReader-a-read_hints-given,
   lrat-impl-StepReader-a-text_heading-given, lrat-line_length-given, lrat-read_lrat-given, lrat-text_number-given,
-  replay-given, follows-given, impl-Checker-add-given, impl-Checker-new-given, scan-given, verify-given
+  add_marks-given, follows-given, has-given, impl-Checker-new-given, replay-given, reserve-given, resolvent-given,
+  resolvents_follow-given, scan-given, verify-given
 from Rattle.unsatcert.specs use
-  AllEntailed, AllFalse, AllFalseBut, Assignment, Entails, Forced, Formula, Older, clause_holds, formula_holds,
-  values_of
+  AllEntailed, AllFalse, AllFalseBut, Assignment, Clause, Entails, Followed, Forced, Formula, Older, Within, clause_holds,
+  formula_holds, has as has_literal, negation, values_of, without
 from Rattle.unsatcert.types use Literal
-from RattleGenerated.Prelude use None, Some, [], false, length, true, ⊤, ◌*◌, ◌+◌, ◌-◌, ◌<◌, ◌^◌, ◌≡◌, ◌≤◌
+from native.List use get_elem?
+from RattleGenerated.Prelude use None, Some, [], false, length, true, ⊤, ℕ, ◌*◌, ◌+◌, ◌++◌, ◌-◌, ◌<◌, ◌^◌, ◌≡◌, ◌≤◌
 
 -- An assignment that satisfies the formula satisfies the clauses that are left, so each of them is entailed.
 abbrev pub impl-Checker-new {𝓁} : impl-Checker-new-given {𝓁, _}
@@ -23,6 +25,20 @@ impl-Checker-new = record {
   loop-literal = λ now. ⊤;
   fill = λ now. Older now.marks 1;
   fill-measure = λ now. now.variable_count - length now.marks;
+}
+
+abbrev pub add_marks {𝓁} : add_marks-given {𝓁, _}
+add_marks = record {
+  fill = λ now.
+    ((step : ℕ) → 0 < step → Older now.args.marks.old step → Older now.marks.old step)
+    × ((step v : ℕ) → 0 < step → values_of now.marks.old step v ≡ values_of now.args.marks.old step v);
+  fill-measure = λ now. now.index + 1 - length now.marks;
+}
+
+abbrev pub reserve {𝓁} : reserve-given {𝓁, _}
+reserve = record {
+  reserve = λ now. Within now.slots.old now.args.slots.old;
+  reserve-measure = λ now. now.id + 1 - length now.slots;
 }
 
 -- Everything left of the clause is the claim's own premise, so that the end of the loop gives the claim for the whole.
@@ -52,17 +68,29 @@ follows = record {
        → Forced formula now.candidate.now (values_of now.marks.old now.step));
 }
 
--- The loop only pushes empty slots, so what is stored stays entailed, which `follows` needs.
-abbrev pub impl-Checker-add {𝓁} : impl-Checker-add-given {𝓁, _}
-impl-Checker-add = record {
-  reserve = λ now. AllEntailed now.fields_of-self.formula.1 now.fields_of-self.slots;
-  reserve-measure = λ now. now.id + 1 - length now.fields_of-self.slots;
+-- Each slot below `id` has its resolvent refuted.
+abbrev pub resolvents_follow {𝓁} : resolvents_follow-given {𝓁, _}
+resolvents_follow = record {
+  scan = λ now.
+    (0 < now.stamp.old) × Older now.marks.old now.stamp.old
+    × ((i : ℕ) (c : Clause) → i < now.id → get_elem? now.slots.now i ≡ Some (Some c) → has_literal (negation now.pivot) c ≡ true
+       → Followed now.slots.now (now.candidate.now ++ without (negation now.pivot) c));
+  scan-measure = λ now. length now.slots - now.id;
+}
+
+abbrev pub has {𝓁} : has-given {𝓁, _}
+has = record { loop-literal = λ now. has_literal now.wanted now.clause.now ≡ has_literal now.wanted now.literal-iterator }
+
+abbrev pub resolvent {𝓁} : resolvent-given {𝓁, _}
+resolvent = record {
+  loop-literal = λ now.
+    now.joined ++ without now.opposite now.literal-iterator ≡ now.candidate.now ++ without now.opposite now.stored.now;
 }
 
 -- Contracts see a checker as the formula given to `new`, whatever calls came in between.
 abbrev pub replay {𝓁} : replay-given {𝓁, _}
 replay = record {
-  loop-step = λ now. now.checker ≡ now.args.formula;
+  loop-step = λ now. now.checker.formula ≡ now.args.formula;
 }
 
 abbrev pub verify {𝓁} : verify-given {𝓁, _}

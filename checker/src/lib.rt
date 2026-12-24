@@ -3,8 +3,6 @@
 #![targets("x86_64-linux")]
 #![total]
 
-ghost { from native.List use set };
-
 use std::cell::Seen;
 use std::fmt::{self, Display, Formatter};
 use std::marker::Model;
@@ -17,6 +15,9 @@ pub use lrat::{NotLrat, read_lrat};
 
 /// Ids that one step may skip. Each skipped id takes a slot.
 const MAX_SKIPPED_IDS: usize = 1 << 24;
+
+/// Variables that one step may skip above the largest one so far. Each takes a mark.
+const MAX_SKIPPED_VARIABLES: usize = 1 << 24;
 
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub struct Literal {
@@ -41,21 +42,25 @@ pub type Clause = Vec<Literal>;
 
 pub type Formula = Vec<Clause>;
 
-/// Why `Checker::add` did not accept a step. It says only that this step was not accepted, not that the formula is satisfiable.
+/// Why `Checker::add` or `Checker::add_rat` did not accept a step. It says only that this step was not accepted, not that the formula is satisfiable.
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub enum Rejection {
     /// The id is not above every id used before.
     IdNotIncreasing,
     /// The id is more than 2^24 above the next one, or the checker has taken 2^64 - 1 steps.
     TooManySkippedIds,
-    /// The clause names a variable that the formula does not have.
-    UnknownVariable,
+    /// The clause names a variable more than 2^24 above the largest one so far.
+    TooManySkippedVariables,
     /// A hint is the id of no stored clause: never added, removed, or not yet added.
     UnknownHint { hint: usize },
     /// A hinted clause has two or more literals that are not false at that point, so it forces nothing.
     HintNotUnit { hint: usize },
-    /// The hints ran out, and no hinted clause had all its literals false.
+    /// The hints ran out, and no hinted clause had all its literals false. In a RAT step the clause is also empty, so that
+    /// it has no literal to resolve on.
     NoConflict,
+    /// The hints ran out, and the step is no RAT step either: this stored clause has the negation of the new clause's first
+    /// literal, and the hints for the two together give no conflict.
+    ResolventNotRefuted { clause: usize },
 }
 
 impl Display for Rejection {
@@ -63,15 +68,19 @@ impl Display for Rejection {
         match self {
             Rejection::IdNotIncreasing => f.write_str("a clause id does not increase"),
             Rejection::TooManySkippedIds => f.write_str("a step skips too many ids"),
-            Rejection::UnknownVariable => f.write_str("a clause names a variable that the formula lacks"),
+            Rejection::TooManySkippedVariables => f.write_str("a step skips too many variables"),
             Rejection::UnknownHint { hint } => write!(f, "the hint {hint} names no stored clause"),
             Rejection::HintNotUnit { hint } => write!(f, "the hint {hint} is not unit"),
             Rejection::NoConflict => f.write_str("the hints end without a conflict"),
+            Rejection::ResolventNotRefuted { clause } => {
+                write!(f, "the hints end without a conflict, and the resolvent with clause {clause} is not refuted")
+            }
         }
     }
 }
 
-/// Replays a certificate against one formula. A contract sees a checker as that formula.
+/// Replays a certificate against one formula. A contract sees a checker as that formula, and as `implied`: whether each
+/// clause accepted so far follows from it. That stays true until a RAT step is accepted.
 #[derive(Drop)]
 pub struct Checker {
     formula: Seen<Formula>,
@@ -79,24 +88,27 @@ pub struct Checker {
     slots: Vec<Option<Clause>>,
     /// The last step that gave each variable a value, and that value.
     marks: Vec<(usize, bool)>,
-    /// What the next step records its values under. Every mark is older, and no step uses the same one twice, so that a
-    /// step that was not accepted leaves nothing behind for the next.
+    /// What the next propagation records its values under. Every mark is older, and none is used twice, so that a step that
+    /// was not accepted leaves nothing behind for the next.
     stamp: usize,
+    implied: bool,
     refuted: bool,
-    ghost entailed: { specs.AllEntailed formula.1 slots },
+    ghost kept: { specs.Keeps formula.1 slots },
+    ghost entailed: { implied ≡ true → specs.AllEntailed formula.1 slots },
     ghost older: { specs.Older marks stamp },
-    ghost verdict: { refuted ≡ true → specs.Entails formula.1 [] },
+    ghost started: { 0 < stamp },
+    ghost verdict: { refuted ≡ true → specs.Unsatisfiable formula.1 },
 }
 
 impl Model for Checker {
-    ghost Value = { specs.Formula };
-    ghost Checker = { λ formula slots marks stamp refuted. formula.1 };
+    ghost Value = { specs.Replay };
+    ghost Checker = { λ formula slots marks stamp implied refuted. record { formula = formula.1; implied = implied } };
 }
 
 impl Checker {
     /// Gives the formula's clauses the ids 1, 2, and so on.
     pub fn new(formula: Formula) -> Checker
-        ensures { result ≡ formula }
+        ensures { result ≡ record { formula = formula; implied = true } }
     {
         let seen = Seen::of(&formula);
         let mut slots = Vec::new();
@@ -117,36 +129,43 @@ impl Checker {
         'fill: while marks.len() < variable_count {
             marks.push((0, false));
         }
-        Checker { formula: seen, slots, marks, stamp: 1, refuted }
+        Checker { formula: seen, slots, marks, stamp: 1, implied: true, refuted }
     }
 
-    /// Adds a clause that unit propagation derives from the hinted ones, in their order.
+    /// Adds a clause that unit propagation derives from the hinted ones, in their order. A clause with a literal and its
+    /// negation needs no hints.
     /// An `Err` says only that this certificate step was not accepted, not that the formula is satisfiable.
     /// A step that is not accepted changes nothing that a later one can see, so its id can be tried again.
     pub fn add(&mut self, id: usize, clause: Clause, hints: &[usize]) -> Result<(), Rejection>
         ensures unchanged { self.new ≡ self.old }
-        ensures derived { result ≡ Ok tt → specs.Entails self.old clause }
+        ensures derived { result ≡ Ok tt → self.old.implied ≡ true → specs.Entails self.old.formula clause }
     {
-        let next = self.slots.len();
-        if id < next {
-            return Err(Rejection::IdNotIncreasing);
-        }
-        if id - next > MAX_SKIPPED_IDS {
-            return Err(Rejection::TooManySkippedIds);
-        }
-        let step = self.stamp;
-        if step == usize::MAX {
-            return Err(Rejection::TooManySkippedIds);
-        }
+        check_id(self.slots.len(), id)?;
+        follows(&self.slots, &mut self.marks, &mut self.stamp, &clause, hints)?;
+        reserve(&mut self.slots, id);
+        self.refuted = self.refuted || clause.is_empty();
+        self.slots[id] = Some(clause);
+        Ok(())
+    }
 
-        let followed = follows(&self.slots, &mut self.marks, step, &clause, hints);
-        self.stamp = step + 1;
-        followed?;
-
-        'reserve: while self.slots.len() <= id {
-            self.slots.push(None);
+    /// Adds a clause as `add` does or, if its hints end without a conflict, as a RAT step on its first literal: each stored
+    /// clause with the negation of that literal then needs a conflict from `hints` and the hints that `resolvents` has for it.
+    /// Such a clause need not follow from the formula, so `implied` ends here. `is_refuted` stays as strong as before.
+    pub fn add_rat(&mut self, id: usize, clause: Clause, hints: &[usize], resolvents: &[Resolvent]) -> Result<(), Rejection>
+        ensures same_formula { self.new.formula ≡ self.old.formula }
+        ensures implied { self.new.implied ≡ true → self.old.implied ≡ true }
+        ensures derived { result ≡ Ok tt → self.new.implied ≡ true → specs.Entails self.old.formula clause }
+    {
+        check_id(self.slots.len(), id)?;
+        match follows(&self.slots, &mut self.marks, &mut self.stamp, &clause, hints) {
+            Ok(()) => {}
+            Err(Rejection::NoConflict) => {
+                resolvents_follow(&self.slots, &mut self.marks, &mut self.stamp, &clause, hints, resolvents)?;
+                self.implied = false;
+            }
+            Err(rejection) => return Err(rejection),
         }
-
+        reserve(&mut self.slots, id);
         self.refuted = self.refuted || clause.is_empty();
         self.slots[id] = Some(clause);
         Ok(())
@@ -163,11 +182,11 @@ impl Checker {
 
     /// `position` only names the step in a failure.
     fn take(&mut self, position: usize, step: Step) -> Result<(), Failure>
-        ensures { self.new ≡ self.old }
+        ensures { self.new.formula ≡ self.old.formula }
     {
         match step {
-            Step::Add { id, clause, hints, resolvents: _ } => {
-                if let Err(reason) = self.add(id, clause, &hints) {
+            Step::Add { id, clause, hints, resolvents } => {
+                if let Err(reason) = self.add_rat(id, clause, &hints, &resolvents) {
                     return Err(Failure::Rejected { step: position, id, reason });
                 }
             }
@@ -178,7 +197,7 @@ impl Checker {
 
     /// Whether the empty clause was derived.
     pub fn is_refuted(&self) -> bool
-        ensures { result ≡ true → specs.Unsatisfiable self.now }
+        ensures { result ≡ true → specs.Unsatisfiable self.now.formula }
     {
         self.refuted
     }
@@ -186,7 +205,7 @@ impl Checker {
 
 #[derive(Clone, Drop, Debug, PartialEq, Eq)]
 pub enum Step {
-    /// One line of LRAT. `resolvents` is for RAT steps and empty for the others.
+    /// One line of LRAT, as `Checker::add_rat` takes it. `resolvents` is empty but for RAT steps.
     Add { id: usize, clause: Clause, hints: Vec<usize>, resolvents: Vec<Resolvent> },
     Remove(usize),
 }
@@ -335,39 +354,79 @@ fn scan(clause: &[Literal], marks: &[(usize, bool)], step: usize) -> Scan
     }
 }
 
-/// Records `value` for `variable` at this step. A variable that the formula lacks cannot be recorded.
+/// Records `value` for `variable` at this step. A new variable gets a mark first.
 fn mark(marks: &mut Vec<(usize, bool)>, step: usize, variable: u32, value: bool) -> Result<(), Rejection>
-    requires { specs.Older marks.old (step + 1) }
+    requires started { 0 < step }
+    requires older { specs.Older marks.old (step + 1) }
     ensures older { specs.Older marks.new (step + 1) }
-    ensures written {
-        result ≡ Ok tt → (variable < length marks.old) × (marks.new ≡ set marks.old variable (step, value))
-    }
-    ensures refused { (rejection : types.Rejection) → result ≡ Err rejection → marks.new ≡ marks.old }
+    ensures written { result ≡ Ok tt → specs.Records marks.new marks.old step variable value }
 {
     let index = variable as usize;
     if index >= marks.len() {
-        return Err(Rejection::UnknownVariable);
+        if index - marks.len() > MAX_SKIPPED_VARIABLES {
+            return Err(Rejection::TooManySkippedVariables);
+        }
+        add_marks(marks, index);
     }
     marks[index] = (step, value);
     Ok(())
 }
 
-/// Replays the hints against the candidate's negation until one clause has no open literal.
+/// Until there is a mark at `index`.
+fn add_marks(marks: &mut Vec<(usize, bool)>, index: usize)
+    ensures reaches { index < length marks.new }
+    ensures older { (step : ℕ) → 0 < step → specs.Older marks.old step → specs.Older marks.new step }
+    ensures same { (step v : ℕ) → 0 < step → specs.values_of marks.new step v ≡ specs.values_of marks.old step v }
+{
+    'fill: while marks.len() <= index {
+        marks.push((0, false));
+    }
+}
+
+/// Empty slots until there is one at `id`.
+fn reserve(slots: &mut Vec<Option<Clause>>, id: usize)
+    ensures reaches { id < length slots.new }
+    ensures within { specs.Within slots.new slots.old }
+{
+    'reserve: while slots.len() <= id {
+        slots.push(None);
+    }
+}
+
+/// `next` is the smallest id that no step has skipped or used.
+fn check_id(next: usize, id: usize) -> Result<(), Rejection> {
+    if id < next {
+        return Err(Rejection::IdNotIncreasing);
+    }
+    if id - next > MAX_SKIPPED_IDS {
+        return Err(Rejection::TooManySkippedIds);
+    }
+    Ok(())
+}
+
+/// Replays the hints against the candidate's negation until one clause has no open literal, under a stamp of its own.
 fn follows(
     slots: &[Option<Clause>],
     marks: &mut Vec<(usize, bool)>,
-    step: usize,
+    stamp: &mut usize,
     candidate: &[Literal],
     hints: &[usize],
 ) -> Result<(), Rejection>
-    requires { specs.Older marks.old step }
-    ensures older { specs.Older marks.new (step + 1) }
-    ensures derived {
-        (formula : specs.Formula) → specs.AllEntailed formula slots.now
-        → result ≡ Ok tt → specs.Entails formula candidate.now
-    }
+    requires started { 0 < stamp.old }
+    requires older { specs.Older marks.old stamp.old }
+    ensures started { 0 < stamp.new }
+    ensures older { specs.Older marks.new stamp.new }
+    ensures derived { result ≡ Ok tt → specs.Followed slots.now candidate.now }
 {
+    let step = *stamp;
+    if step == usize::MAX {
+        return Err(Rejection::TooManySkippedIds);
+    }
+    *stamp = step + 1;
     for &literal in candidate {
+        if is_false(marks, step, Literal { variable: literal.variable, negated: !literal.negated }) {
+            return Ok(());
+        }
         mark(marks, step, literal.variable, literal.negated)?;
     }
     for &hint in hints {
@@ -382,6 +441,85 @@ fn follows(
         }
     }
     Err(Rejection::NoConflict)
+}
+
+/// The RAT rule for the candidate's first literal. Each stored clause with its negation is joined with the candidate and
+/// refuted on its own, from `hints` on, so that `follows` is all that has to be right.
+fn resolvents_follow(
+    slots: &[Option<Clause>],
+    marks: &mut Vec<(usize, bool)>,
+    stamp: &mut usize,
+    candidate: &[Literal],
+    hints: &[usize],
+    resolvents: &[Resolvent],
+) -> Result<(), Rejection>
+    requires started { 0 < stamp.old }
+    requires older { specs.Older marks.old stamp.old }
+    ensures started { 0 < stamp.new }
+    ensures older { specs.Older marks.new stamp.new }
+    ensures joins { result ≡ Ok tt → (0 < length candidate.now) × specs.CanJoin slots.now candidate.now }
+{
+    if candidate.is_empty() {
+        return Err(Rejection::NoConflict);
+    }
+    let pivot = candidate[0];
+    let opposite = Literal { variable: pivot.variable, negated: !pivot.negated };
+    let mut id = 0;
+    'scan: while id < slots.len() {
+        if let Some(stored) = &slots[id] {
+            if has(stored, opposite) {
+                let resolvent = resolvent(candidate, stored, opposite);
+                let all_hints = hints_for(id, hints, resolvents);
+                if follows(slots, marks, stamp, &resolvent, &all_hints).is_err() {
+                    return Err(Rejection::ResolventNotRefuted { clause: id });
+                }
+            }
+        }
+        id += 1;
+    }
+    Ok(())
+}
+
+fn is_same(one: Literal, other: Literal) -> bool
+    ensures { result ≡ specs.same_literal one other }
+{
+    one.variable == other.variable && one.negated == other.negated
+}
+
+fn has(clause: &[Literal], wanted: Literal) -> bool
+    ensures { result ≡ specs.has wanted clause.now }
+{
+    for &literal in clause {
+        if is_same(literal, wanted) {
+            return true;
+        }
+    }
+    false
+}
+
+/// `candidate`, then `stored` without `opposite`.
+fn resolvent(candidate: &[Literal], stored: &[Literal], opposite: Literal) -> Clause
+    ensures { result ≡ candidate.now ++ specs.without opposite stored.now }
+{
+    let mut joined = candidate.to_vec();
+    for &literal in stored {
+        if !is_same(literal, opposite) {
+            joined.push(literal);
+        }
+    }
+    joined
+}
+
+/// The step's own hints, then those that `resolvents` has for the clause `id`. Wrong hints only make `follows` fail.
+fn hints_for(id: usize, hints: &[usize], resolvents: &[Resolvent]) -> Vec<usize> {
+    let mut joined = hints.to_vec();
+    for resolvent in resolvents {
+        if resolvent.clause == id {
+            joined.extend_from_slice(&resolvent.hints);
+            return joined;
+        }
+    }
+    joined
 }
 
 #[cfg(test)]

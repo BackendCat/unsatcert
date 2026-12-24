@@ -1,0 +1,110 @@
+-- What the checker keeps true of its store, now that a step may add a clause that does not follow from the formula.
+from Prim.Native.Nat use suc, zero, ℕ, ◌<◌, ◌≤◌
+from std.Bool use Bool, false, false≢true, true
+from std.List use [], ◌++◌, ◌∷◌
+from std.Option use none, some
+from std.Path use refl, subst, ◌≡◌
+from native.List use get_elem?, length, set
+from Rattle.unsatcert.specs use
+  AllEntailed, Assignment, CanJoin, Clause, Followed, Formula, Keeps, Satisfies, Slots, Unsatisfiable, Within,
+  clause_holds, formula_holds
+
+-- A property of every stored clause. `AllEntailed formula` and `Satisfies a` are this for two properties.
+abbrev pub Every : (Clause → Type 0) → Slots → Type 0
+Every P slots = (i : ℕ) (c : Clause) → get_elem? slots i ≡ some (some c) → P c
+
+pub every_set : (P : Clause → Type 0) (slots : Slots) (i : ℕ) (c : Clause) → Every P slots → P c → Every P (set slots i (some c))
+every_set P [] zero c old new j d found = absurd (grind only found)
+every_set P [] (suc i) c old new j d found = absurd (grind only found)
+every_set P (s ∷ rest) zero c old new zero d found = let same : c ≡ d = grind only found in subst P same new
+every_set P (s ∷ rest) zero c old new (suc j) d found = old (suc j) d (grind only found)
+every_set P (s ∷ rest) (suc i) c old new zero d found = old zero d (grind only found)
+every_set P (s ∷ rest) (suc i) c old new (suc j) d found =
+  every_set P rest i c (λ k e at. old (suc k) e (grind only at)) new j d (grind only found)
+
+-- The clauses in the store, as a formula. `follows` speaks of any formula that entails the store: this one always does.
+abbrev pub live : Slots → Formula
+live [] = []
+live (none ∷ rest) = live rest
+live (some c ∷ rest) = c ∷ live rest
+
+pub live_holds : (b : Assignment) (slots : Slots) → Satisfies b slots → formula_holds b (live slots) ≡ true
+live_holds b [] all = refl
+live_holds b (none ∷ rest) all = live_holds b rest (λ i c at. all (suc i) c at)
+live_holds b (some c ∷ rest) all =
+  let head = all zero c refl in
+  let tail = live_holds b rest (λ i d at. all (suc i) d at) in
+  grind_qf only (head, tail)
+
+pub live_satisfies : (b : Assignment) (slots : Slots) → formula_holds b (live slots) ≡ true → Satisfies b slots
+live_satisfies b [] holds i c at = absurd (grind only at)
+live_satisfies b (none ∷ rest) holds zero c at = absurd (grind only at)
+live_satisfies b (none ∷ rest) holds (suc i) c at = live_satisfies b rest holds i c at
+live_satisfies b (some d ∷ rest) holds zero c at =
+  let same : d ≡ c = grind only at in subst (λ e. clause_holds b e ≡ true) same (grind_qf only holds)
+live_satisfies b (some d ∷ rest) holds (suc i) c at = live_satisfies b rest (grind_qf only holds) i c at
+
+pub live_entails : (slots : Slots) → AllEntailed (live slots) slots
+live_entails slots i c at b holds = live_satisfies b slots holds i c at
+
+-- The invariant, through each change of the store.
+
+pub keeps_formula : (formula : Formula) (slots : Slots) → AllEntailed formula slots → Keeps formula slots
+keeps_formula formula slots all a sat = (a, λ i c at. all i c at a sat)
+
+pub keeps_within : (formula : Formula) (new old : Slots) → Within new old → Keeps formula old → Keeps formula new
+keeps_within formula new old within kept a sat = let model = kept a sat in (model.0, λ i c at. model.1 i c (within i c at))
+
+pub follows_joins : (slots : Slots) (c : Clause) → Followed slots c → CanJoin slots c
+follows_joins slots c followed b all = (b, all, followed (live slots) (live_entails slots) b (live_holds b slots all))
+
+pub keeps_joined : (formula : Formula) (new old : Slots) (i : ℕ) (c : Clause) → Within new old → Keeps formula old →
+  CanJoin old c → Keeps formula (set new i (some c))
+keeps_joined formula new old i c within kept joins a sat =
+  let before = kept a sat in
+  let after = joins before.0 before.1 in
+  (after.0, every_set (λ d. clause_holds after.0 d ≡ true) new i c (λ j d at. after.1 j d (within j d at)) after.2)
+
+pub keeps_refutes : (formula : Formula) (slots : Slots) → Keeps formula slots → CanJoin slots [] → Unsatisfiable formula
+keeps_refutes formula slots kept joins a = go (formula_holds a formula) refl
+  where
+    go : (t : Bool) → formula_holds a formula ≡ t → t ≡ false
+    go false _ = refl
+    go true sat = let model = kept a sat in absurd (false≢true (joins model.0 model.1).2)
+
+-- Slots.
+
+pub within_refl : (slots : Slots) → Within slots slots
+within_refl slots i c at = at
+
+pub within_gap : (new old : Slots) → Within new old → Within (new ++ [ none ]) old
+within_gap new old within i c at = within i c (last_is_empty new i at)
+  where
+    last_is_empty : (slots : Slots) (i : ℕ) → get_elem? (slots ++ [ none ]) i ≡ some (some c) → get_elem? slots i ≡ some (some c)
+    last_is_empty [] zero at = absurd (grind only at)
+    last_is_empty [] (suc i) at = absurd (grind only at)
+    last_is_empty (s ∷ rest) zero at = grind only at
+    last_is_empty (s ∷ rest) (suc i) at = last_is_empty rest i (grind only at)
+
+pub within_clear : (slots : Slots) (j : ℕ) → Within (set slots j none) slots
+within_clear [] zero i c at = absurd (grind only at)
+within_clear [] (suc j) i c at = absurd (grind only at)
+within_clear (s ∷ rest) zero zero c at = absurd (grind only at)
+within_clear (s ∷ rest) zero (suc i) c at = grind only at
+within_clear (s ∷ rest) (suc j) zero c at = grind only at
+within_clear (s ∷ rest) (suc j) (suc i) c at = within_clear rest j i c (grind only at)
+
+pub below_length : (slots : Slots) (i : ℕ) (c : Clause) → get_elem? slots i ≡ some (some c) → {n : ℕ} → length slots ≤ n → i < n
+below_length slots i c at short = grind only (inside slots i at, short)
+  where
+    inside : (slots : Slots) (i : ℕ) → get_elem? slots i ≡ some (some c) → i < length slots
+    inside [] zero at = absurd (grind only at)
+    inside [] (suc i) at = absurd (grind only at)
+    inside (s ∷ rest) zero at = omega
+    inside (s ∷ rest) (suc i) at = omega (inside rest i (grind only at))
+
+-- The code finds the empty clause by its length.
+pub empty_refutes : (formula : Formula) (slots : Slots) (c : Clause) → length c ≡ 0 → Keeps formula slots → CanJoin slots c →
+  Unsatisfiable formula
+empty_refutes formula slots [] _ kept joins = keeps_refutes formula slots kept joins
+empty_refutes formula slots (l ∷ rest) empty _ _ = absurd (grind only empty)

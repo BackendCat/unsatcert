@@ -1,11 +1,12 @@
 -- Facts about the table that the specs define.
 from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌<◌
-from std.Bool use Bool
+from native.Bool use eqb
+from std.Bool use Bool, cond, false
 from std.Option use Option, none, some
 from std.List use [], ◌++◌, ◌∷◌
-from std.Path use refl, sym, ◌∙◌, ◌≡◌
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
 from native.List use get_elem?, length, set
-from Rattle.unsatcert.specs use Clause, Forced, Formula, Marks, Older, assign, current, values_of
+from Rattle.unsatcert.specs use Clause, Forced, Formula, Marks, Older, Records, assign, current, values_of
 
 -- A new step starts with no values. No proof cites this: it holds the definition of `values_of` to its purpose, and a
 -- `current` that ignores the stamp is refused here.
@@ -44,9 +45,21 @@ older_push (m ∷ rest) stamp mark below older zero found at = older zero found 
 older_push (m ∷ rest) stamp mark below older (suc i) found at =
   older_push rest stamp mark below (λ j k here. older (suc j) k (grind only here)) i found (grind only at)
 
+-- The marks of new variables give them no value.
+pub values_push : (marks : Marks) (stamp v : ℕ) → 0 < stamp → values_of (marks ++ [ (0, false) ]) stamp v ≡ values_of marks stamp v
+values_push [] stamp zero started = grind only (started)
+values_push [] stamp (suc v) started = grind only
+values_push (m ∷ rest) stamp zero started = grind only
+values_push (m ∷ rest) stamp (suc v) started = let tail = values_push rest stamp v started in grind only (tail)
+
+pub records_write : (old grown : Marks) (stamp v : ℕ) (b : Bool) → v < length grown →
+  ((w : ℕ) → values_of grown stamp w ≡ values_of old stamp w) → Records (set grown v (stamp, b)) old stamp v b
+records_write old grown stamp v b fits same w x found =
+  ap (cond (eqb w v) (some b)) (sym (same w)) ∙ sym (recorded grown stamp v b fits w) ∙ found
+
 -- What the lemma chain says of `assign` holds of the table after the write.
-pub forced_write : (marks : Marks) (stamp v : ℕ) (b : Bool) (formula : Formula) (candidate : Clause) → v < length marks →
-  Forced formula candidate (assign (values_of marks stamp) v b) →
-  Forced formula candidate (values_of (set marks v (stamp, b)) stamp)
-forced_write marks stamp v b formula candidate fits forced a sat falsified w x found =
-  forced a sat falsified w x (sym (recorded marks stamp v b fits w) ∙ found)
+pub forced_records : (new old : Marks) (stamp v : ℕ) (b : Bool) (formula : Formula) (candidate : Clause) →
+  Records new old stamp v b → Forced formula candidate (assign (values_of old stamp) v b) →
+  Forced formula candidate (values_of new stamp)
+forced_records new old stamp v b formula candidate records forced a sat falsified w x found =
+  forced a sat falsified w x (records w x found)
