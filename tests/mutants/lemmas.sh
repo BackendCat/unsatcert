@@ -3,7 +3,7 @@
 # Usage: ANTT_CHECK=COMMAND tests/mutants/lemmas.sh   (exit 0 when every mutant is refused; COMMAND as in tests/check.sh)
 set -uo pipefail
 root=$(cd "$(dirname "$0")/../.." && pwd)
-read -ra check <<<"${ANTT_CHECK:?set ANTT_CHECK to the command that runs the AnTT checker, see the README}"
+read -ra check <<<"${ANTT_CHECK:?set ANTT_CHECK to the command that runs the AnTT checker, see docs/verification.md}"
 scratch=$(mktemp -d "${TMPDIR:-/tmp}/unsatcert-mutants.XXXXXX")
 trap 'rm -rf "${scratch:?}"' EXIT
 
