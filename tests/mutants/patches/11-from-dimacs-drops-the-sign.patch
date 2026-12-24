@@ -1,0 +1,12 @@
+# from_dimacs makes every literal a positive one.
+--- a/checker/src/lib.rt
++++ b/checker/src/lib.rt
+@@ -36,7 +36,7 @@
+         if number == 0 {
+             return None;
+         }
+-        Some(Literal { variable: number.unsigned_abs(), negated: number < 0 })
++        Some(Literal { variable: number.unsigned_abs(), negated: false })
+     }
+ }
+ 

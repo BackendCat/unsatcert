@@ -1,0 +1,12 @@
+# verify says Ok for a certificate without a byte.
+--- a/checker/src/lib.rt
++++ b/checker/src/lib.rt
+@@ -302,7 +302,7 @@
+     let mut steps = lrat::StepReader::new(certificate);
+     let mut position: usize = 0;
+     'replay: loop {
+-        if checker.is_refuted() {
++        if checker.is_refuted() || certificate.is_empty() {
+             return Ok(());
+         }
+         let step = match steps.next() {

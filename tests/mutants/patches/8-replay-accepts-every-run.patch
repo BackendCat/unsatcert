@@ -1,7 +1,7 @@
 # replay says Ok for every run whose steps are all accepted.
 --- a/checker/src/lib.rt
 +++ b/checker/src/lib.rt
-@@ -195,11 +195,7 @@
+@@ -255,11 +255,7 @@
          // A vector cannot hold 2^64 steps, so this never saturates; it only spares the proof of that.
          position = position.saturating_add(1);
      }

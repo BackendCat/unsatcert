@@ -1,10 +1,12 @@
 # follows returns Ok when the hints run out without a conflict.
 --- a/checker/src/lib.rt
 +++ b/checker/src/lib.rt
-@@ -202,5 +202,5 @@
-             Scan::Open => return Err(Rejection::HintNotUnit),
+@@ -447,7 +447,7 @@
+             Scan::Open => return Err(Rejection::HintNotUnit { hint }),
          }
      }
 -    Err(Rejection::NoConflict)
 +    Ok(())
  }
+ 
+ /// The RAT rule for the candidate's first literal. Each stored clause with its negation is joined with the candidate and

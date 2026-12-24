@@ -1,7 +1,7 @@
 # is_false ignores the stamp, so values leak from earlier steps.
 --- a/checker/src/lib.rt
 +++ b/checker/src/lib.rt
-@@ -123,7 +123,7 @@
+@@ -328,7 +328,7 @@
      ensures { result ≡ true → specs.is_false (specs.values_of marks.now step) literal }
  {
      match marks.get(literal.variable as usize) {

@@ -1,0 +1,12 @@
+# binary_number shifts as far as the bytes go on.
+--- a/checker/src/lrat.rt
++++ b/checker/src/lrat.rt
+@@ -205,7 +205,7 @@
+     let mut encoded: u64 = 0;
+     let mut shift: u32 = 0;
+     let mut index = 0;
+-    'groups: while index < bytes.len() && shift < 63 {
++    'groups: while index < bytes.len() {
+         let byte = bytes[index];
+         encoded |= ((byte & 127) as u64) << shift;
+         if byte < 128 {

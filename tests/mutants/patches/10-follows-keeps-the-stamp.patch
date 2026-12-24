@@ -1,0 +1,11 @@
+# follows does not move the stamp on, so one propagation leaves its values for the next.
+--- a/checker/src/lib.rt
++++ b/checker/src/lib.rt
+@@ -429,7 +429,6 @@
+     if step == usize::MAX {
+         return Err(Rejection::TooManySkippedIds);
+     }
+-    *stamp = step + 1;
+     for &literal in candidate {
+         if is_false(marks, step, Literal { variable: literal.variable, negated: !literal.negated }) {
+             return Ok(());

@@ -1,0 +1,12 @@
+# read_literal reads -3 as x3 and 3 as not x3.
+--- a/checker/src/dimacs.rt
++++ b/checker/src/dimacs.rt
+@@ -154,7 +154,7 @@
+     let digits = if negated { &word[1..] } else { word };
+     match read_number(digits) {
+         Ok(0) => Ok(None),
+-        Ok(variable) => Ok(Some(Literal { variable, negated })),
++        Ok(variable) => Ok(Some(Literal { variable, negated: !negated })),
+         Err(NotANumber::TooLarge) => Err(NotDimacs::VariableAboveHeader),
+         Err(NotANumber::NoDigits) => Err(if word[0] == b'%' { NotDimacs::PercentLine } else { NotDimacs::NotALiteral }),
+     }

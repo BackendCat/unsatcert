@@ -44,7 +44,8 @@ pub type Clause = Vec<Literal>;
 
 pub type Formula = Vec<Clause>;
 
-/// Why `Checker::add` or `Checker::add_rat` did not accept a step. It says only that this step was not accepted, not that the formula is satisfiable.
+/// Why `Checker::add` or `Checker::add_rat` did not accept a step. It says only that this step was not accepted, not that
+/// the formula is satisfiable.
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub enum Rejection {
     /// The id is not above every id used before.

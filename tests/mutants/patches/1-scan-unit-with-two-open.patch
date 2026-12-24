@@ -1,7 +1,7 @@
 # scan returns Unit although two literals are open.
 --- a/checker/src/lib.rt
 +++ b/checker/src/lib.rt
-@@ -143,11 +143,7 @@
+@@ -348,11 +348,7 @@
          }
          match open {
              None => open = Some(literal),

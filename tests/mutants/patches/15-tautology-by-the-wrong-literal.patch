@@ -1,0 +1,12 @@
+# follows takes a repeated literal for a tautology.
+--- a/checker/src/lib.rt
++++ b/checker/src/lib.rt
+@@ -431,7 +431,7 @@
+     }
+     *stamp = step + 1;
+     for &literal in candidate {
+-        if is_false(marks, step, Literal { variable: literal.variable, negated: !literal.negated }) {
++        if is_false(marks, step, Literal { variable: literal.variable, negated: literal.negated }) {
+             return Ok(());
+         }
+         mark(marks, step, literal.variable, literal.negated)?;

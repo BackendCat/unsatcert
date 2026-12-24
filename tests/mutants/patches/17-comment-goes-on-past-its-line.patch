@@ -1,0 +1,13 @@
+# end_line does not end a comment.
+--- a/checker/src/dimacs.rt
++++ b/checker/src/dimacs.rt
+@@ -188,6 +188,9 @@
+ fn end_line(reader: &mut Reader) -> Result<(), NotDimacs>
+     ensures { result ≡ Ok tt → end_line reader.old ≡ Some reader.new }
+ {
++    if let Kind::Comment = reader.kind {
++        return Ok(());
++    }
+     if let Kind::Telling = reader.kind {
+         if let Phase::Heading(line) = &reader.phase {
+             let header = read_header(line)?;

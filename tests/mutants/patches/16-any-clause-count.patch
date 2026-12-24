@@ -1,0 +1,12 @@
+# finish does not compare the number of clauses with the header.
+--- a/checker/src/dimacs.rt
++++ b/checker/src/dimacs.rt
+@@ -227,8 +227,5 @@
+     if !clause.is_empty() {
+         return Err(NotDimacs::OpenClause);
+     }
+-    if formula.len() != clauses as usize {
+-        return Err(NotDimacs::WrongClauseCount);
+-    }
+     Ok(formula)
+ }
