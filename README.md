@@ -4,6 +4,8 @@ A checker for LRAT unsatisfiability certificates, written in Rattle and proved a
 Give it a CNF formula and an LRAT file from a SAT solver; if it accepts, the formula has no satisfying assignment, and
 for the library that is a theorem about the code and not a test result.
 
+[![proved build](https://github.com/BackendCat/unsatcert/actions/workflows/proved.yml/badge.svg)](https://github.com/BackendCat/unsatcert/actions/workflows/proved.yml)
+
 ## What is proved
 
 If `check(formula, steps)` returns `true`, the formula has no satisfying assignment. This holds for every formula and every
