@@ -1,0 +1,12 @@
+# The program gives `verify` the certificate as the formula.
+--- a/cli/src/main.rt
++++ b/cli/src/main.rt
+@@ -105,7 +105,7 @@ fn judge(formula: OsString, certificate: OsString) -> Result<u8, String>
+         return Err(String::from("cannot read the certificate's file"));
+     };
+     let mut output = io::stdout_session();
+-    let (line, status) = match verify(&formula_bytes, &certificate_bytes) {
++    let (line, status) = match verify(&certificate_bytes, &formula_bytes) {
+         Ok(()) => (b"s VERIFIED\n".to_vec(), 0),
+         Err(Refusal::Formula(reason)) => return Err(format!("{}", Refusal::Formula(reason))),
+         Err(refusal) => {

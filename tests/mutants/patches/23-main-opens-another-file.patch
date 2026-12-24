@@ -1,0 +1,12 @@
+# The program opens certificate.lrat whatever its second argument is.
+--- a/cli/src/main.rt
++++ b/cli/src/main.rt
+@@ -98,7 +98,7 @@ fn judge(formula: OsString, certificate: OsString) -> Result<u8, String>
+     let Some(formula_bytes) = read_to_end(&mut formula) else {
+         return Err(String::from("cannot read the formula's file"));
+     };
+-    let Ok(mut certificate) = File::open(certificate) else {
++    let Ok(mut certificate) = File::open("certificate.lrat") else {
+         return Err(String::from("cannot read the certificate's file"));
+     };
+     let Some(certificate_bytes) = read_to_end(&mut certificate) else {

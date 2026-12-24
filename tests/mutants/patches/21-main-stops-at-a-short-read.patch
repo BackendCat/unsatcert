@@ -1,0 +1,13 @@
+# The program takes a read that gave less than it had room for as the end of the file.
+--- a/cli/src/main.rt
++++ b/cli/src/main.rt
+@@ -138,6 +138,9 @@ fn read_to_end(file: &mut File) -> Option<Vec<u8>>
+             return Some(bytes);
+         }
+         bytes.extend_from_slice(block.split_at(count).0);
++        if count < BLOCK {
++            return Some(bytes);
++        }
+     }
+ }
+ 
