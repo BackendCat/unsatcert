@@ -1,0 +1,18 @@
+#![targets("x86_64-linux")]
+
+use unsatcert::{Literal, Step, replay};
+
+#[unconfined] // allows printing
+fn main() {
+    let x = Literal { variable: 1, negated: false };
+    let not_x = Literal { variable: 1, negated: true };
+    let formula = vec![vec![x], vec![not_x]];
+
+    let derives_empty_clause = vec![Step::Add { id: 3, clause: vec![], hints: vec![1, 2] }];
+    println!("{:?}", replay(formula.clone(), derives_empty_clause));
+
+    let one_hint_short = vec![Step::Add { id: 3, clause: vec![], hints: vec![1] }];
+    if let Err(failure) = replay(formula, one_hint_short) {
+        println!("{failure}");
+    }
+}

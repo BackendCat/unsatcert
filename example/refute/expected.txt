@@ -1,0 +1,2 @@
+Ok(())
+step 0: the hints end without a conflict

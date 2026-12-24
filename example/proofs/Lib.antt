@@ -8,7 +8,7 @@ from Rattle.unsatcert.specs.Lemmas use holds_append
 from RattleGenerated.Prelude use [], ◌∷◌
 from std.Path use ap
 
-pub ruleset default_tactic = (auto, holds_append)
+pub ruleset default_tactic = (auto)
 
 pub follows_from-returns {𝓁} : follows_from-returns-goal {𝓁}
 follows_from-returns known accepted a sat =
