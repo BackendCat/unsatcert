@@ -11,8 +11,8 @@ from Rattle.std.specs.System.Fs.Clauses use
   IsOpen, IsStart, IsWrite, MayDo, MayStart, OpenFile, Opened, Progress, after, file_for, if_ok, next, progress
 use Rattle.unsatcert_cli.crate.needs as needs
 from Rattle.unsatcert_cli.specs use
-  Finished, HasRead, IsNext, Judging, Paths, WasRefuted, closes, not_verified, opened, opens_certificate, opens_formula,
-  says_not_verified, says_verified, starts, verified
+  Finished, HasRead, IsNext, IsPrintable, Judging, Paths, WasRefuted, closes, not_verified, opened, opens_certificate,
+  opens_formula, says_not_verified, says_verified, starts, verified
 from Rattle.unsatcert.specs.Dimacs use UnsatisfiableText
 from RattleDenotation.Platform use Exchange
 from RattleDescriptions.Io.Known use HasMade, MayBe, Run, Session
@@ -177,11 +177,15 @@ judge-write-requires-clause-allowed ghosts known =
             (subst (λ line. IsWrite 1 line call) says it)
       | inr way ↦ λ now call _ it.
           let starts_so : way.to_vec-line.result ≡ not_verified = equal_clones _ _ way.to_vec-line.ensures.value in
-          let grown : way.borrow-extend_from_slice.new ≡ way.to_vec-line.result ++ way.as_bytes.result.now =
-            grind (with_lists, way.extend_from_slice.ensures.value) in
-          let says : known.deref-3.result.now ≡ not_verified ++ way.as_bytes.result.now =
-            is_line ∙ way.value-field-0-is ∙ grown ∙ ap (λ line. line ++ way.as_bytes.result.now) starts_so in
-          says_not_verified way.as_bytes.result.now (subst (λ line. IsWrite 1 line call) says it)
+          let reason = way.deref-in_default.result.now in
+          let grown : way.borrow-extend_from_slice.new ≡ way.to_vec-line.result ++ reason =
+            grind only (with_lists, way.extend_from_slice.ensures.value) in
+          let says : known.deref-3.result.now ≡ not_verified ++ reason ++ [ 10 ] =
+            is_line ∙ way.value-field-0-is ∙ way.push.ensures.value ∙ ap (λ line. line ++ [ 10 ]) grown
+            ∙ ap (λ line. (line ++ reason) ++ [ 10 ]) starts_so in
+          let is_reason : way.printable.result ≡ reason = grind only (with_lists, way.deref-in_default.ensures.value) in
+          says_not_verified reason (subst IsPrintable is_reason way.printable.ensures.value)
+            (subst (λ line. IsWrite 1 line call) says it)
       ])
 
 pub judge-returns {𝓁} : ⦃hidden : ffi-os_string-OsString-read-Hidden {𝓁}⦄ → needs.judge-returns-goal {𝓁}

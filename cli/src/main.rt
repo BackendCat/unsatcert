@@ -110,7 +110,8 @@ fn judge(formula: OsString, certificate: OsString) -> Result<u8, String>
         Err(Refusal::Formula(reason)) => return Err(format!("{}", Refusal::Formula(reason))),
         Err(refusal) => {
             let mut line = b"s NOT VERIFIED: ".to_vec();
-            line.extend_from_slice(format!("{refusal}\n").as_bytes());
+            line.extend_from_slice(&printable(format!("{refusal}").as_bytes()));
+            line.push(b'\n');
             (line, 1)
         }
     };
@@ -118,6 +119,17 @@ fn judge(formula: OsString, certificate: OsString) -> Result<u8, String>
         Ok(count) if count == line.len() => Ok(status),
         _ => Err(String::from("cannot write the verdict")),
     }
+}
+
+/// With `?` for every byte that could end the line or is not ASCII.
+fn printable(text: &[u8]) -> Vec<u8>
+    ensures { specs.IsPrintable result }
+{
+    let mut line = Vec::new();
+    for &byte in text {
+        line.push(if byte >= 32 && byte <= 126 { byte } else { b'?' });
+    }
+    line
 }
 
 /// The bytes from here to the end of the file. `None` if a read fails.

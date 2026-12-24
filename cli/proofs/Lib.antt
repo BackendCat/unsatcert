@@ -4,21 +4,25 @@ mod proofs ⦃this_target : ThisTarget⦄ where
 mod Warning
 pub mod Judge
 
-from Prim.Native.Nat use ℕ
+from Prim.Native.Nat use ℕ, ◌≤◌
 from Rattle.core.specs.Lemmas.Auto use auto, with_lists
 from Rattle.std.specs.Lemmas.Fs use Means, ghost_for, may_do, was_ok
 from Rattle.std.specs.System.Fs.Clauses use Ghost, IsRead, MayDo, OpenFile
 from Rattle.std.specs.System.Io use bytes_read, count_of
 from Rattle.unsatcert_cli.crate.needs use
-  give_up-write-always-goal, read_to_end-blocks-preserved-goal, read_to_end-read-count-requires-goal
+  give_up-write-always-goal, printable-loop-byte-preserved-goal, read_to_end-blocks-preserved-goal,
+  read_to_end-read-count-requires-goal
 from Rattle.unsatcert_cli.crate.proofs.Warning use may_warn
-from Rattle.unsatcert_cli.specs use HasRead, IsNext, Judging, Paths, read_on, reads, says_why
+from Rattle.unsatcert_cli.specs use HasRead, IsNext, IsPrintable, Judging, Paths, read_on, reads, says_why
 from RattleDenotation.Platform use Exchange
 from RattleDescriptions.Io.Known use Session
 from RattleDescriptions.Io.Sessions use Log
 from RattleIntegers.Integer use pos
+from RattleLanguage.Options use all
 from native.List use take
-from std.List use List, ◌++◌
+from std.Bool use Bool, ◌&&◌
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Logic use inl, inr
 from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
 
 pub ruleset default_tactic = (auto)
@@ -59,3 +63,17 @@ read_to_end-blocks-preserved generics ghosts known =
 pub give_up-write-always {𝓁} : give_up-write-always-goal {𝓁}
 give_up-write-always known step own paths =
   may_warn (Judging paths) _ known.io.old tt (λ _ _ is earlier. (earlier, says_why _ is)) step own
+
+all_append : (test : ℕ → Bool) (front back : List ℕ) → all test (front ++ back) ≡ (all test front && all test back)
+all_append test [] back = refl
+all_append test (byte ∷ front) back = let rest = all_append test front back in grind
+
+pub printable-loop-byte-preserved {𝓁} : printable-loop-byte-preserved-goal {𝓁}
+printable-loop-byte-preserved known =
+  let line = known.loop-byte.line in
+  let value = known.after-if-byte-ge32.value in
+  let one : 32 ≤ value → value ≤ 126 → IsPrintable [ value ] = λ from to. grind in
+  let last : IsPrintable [ value ] = elim known.after-if-byte-ge32.branch [
+      inl way ↦ one (omega only (way.value-is, way.if-byte-ge32.is)) (omega only (way.value-is, way.if-byte-le126.is))
+    | inr way ↦ one (omega only way.value-is) (omega only way.value-is) ] in
+  rw known.push.ensures.value (grind (all_append _ line [ _ ], known.loop-byte.invariant, last))

@@ -3,8 +3,8 @@ mod invariants ⦃this_target : ThisTarget⦄ where
 
 from Prim.Native.Nat use ℕ
 from Rattle.std.specs.Lemmas.Fs use ghost_for
-from Rattle.unsatcert_cli.crate.given use is_path-given, judge-given, judge_files-given, read_to_end-given
-from Rattle.unsatcert_cli.specs use HasRead, Judging
+from Rattle.unsatcert_cli.crate.given use is_path-given, judge-given, judge_files-given, printable-given, read_to_end-given
+from Rattle.unsatcert_cli.specs use HasRead, IsPrintable, Judging
 from RattleLanguage.Options use all
 from native.Bool use ltb
 from native.List use length
@@ -16,6 +16,9 @@ abbrev pub is_path {𝓁} : is_path-given {𝓁, _}
 is_path = record {
   loop-byte = λ now. all (ltb 0) now.byte-iterator ≡ true → all (ltb 0) now.args.text.now ≡ true;
 }
+
+abbrev pub printable {𝓁} : printable-given {𝓁, _}
+printable = record { loop-byte = λ now. IsPrintable now.line }
 
 abbrev pub read_to_end {𝓁} : (file : _) (ghosts : _) → read_to_end-given {𝓁, _} file ghosts
 read_to_end _ ghosts = record {
