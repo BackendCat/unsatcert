@@ -4,9 +4,9 @@ What is proved about unsatcert, what the proofs rest on, and how to run every ch
 
 ## Theorems
 
-If `check(formula, steps)` returns `true`, the formula has no satisfying assignment. This holds for every formula and every
-list of steps, with no precondition on ids, hints, variables or clauses. The clause is
-`result ≡ true → specs.Unsatisfiable formula`, in `checker/src/lib.rt`.
+If `replay(formula, steps)` returns `Ok`, or `check(formula, steps)` returns `true`, the formula has no satisfying assignment.
+This holds for every formula and every list of steps, with no precondition on ids, hints, variables or clauses. The clause
+is `result ≡ Ok tt → specs.Unsatisfiable formula` (`result ≡ true → ...` for `check`), in `checker/src/lib.rt`.
 
 A caller that does not want the whole certificate in memory, such as the command-line program, uses `Checker` step by step:
 if `Checker::is_refuted()` returns `true`, the formula that was given to `Checker::new` has no satisfying assignment,
@@ -21,6 +21,12 @@ truth values makes some clause false. To know what is proved, read that file dow
 The rest of `checker/specs/Lib.antt` and `checker/proofs/` are what the proofs are made of.
 
 `add` returning `Ok` means that the clause is entailed by the formula (`ensures derived`).
+
+A step that `add` rejects leaves no value for the next one to see, which the proofs need: each call records its values
+under a stamp of its own, and the checker's invariant is that every recorded stamp is older than the next one. That a
+rejected step leaves its id free is tested (`accepts_a_step_again_under_the_id_of_a_rejected_one`, and
+`a_rejected_step_leaves_no_values_for_the_next` for the values), not proved. The stamp counts steps and is a `usize`: after
+2^64 - 1 of them `add` rejects every step with `TooManySkippedIds`, which no certificate comes near.
 
 Two programs build on it. `follows_from` in `example/src/lib.rt` answers whether a literal follows from some clauses, and
 its clause says so: `result ≡ true → Entails premises [ conclusion ]`. The command-line program's `lrat::replay` returns `Ok`
@@ -86,7 +92,7 @@ From a fresh clone, point two untracked links at your checkout of upstream (`UPS
 Then:
 
     bazel build //checker:unsatcert //example:example //cli:unsatcert_cli   # the proofs; the first build also checks Rattle's library
-    bazel test //checker:unsatcert_test //example:example_test              # 28 #[test] functions, themselves proved safe
+    bazel test //checker:unsatcert_test //example:example_test              # 35 #[test] functions, themselves proved safe
     bazel-bin/cli/unsatcert_cli formula.cnf certificate.lrat
 
 On our machine the library proofs took 206 s the first time and the three crates 2 to 4 s each after that.
@@ -122,7 +128,7 @@ this module (`bazel_dep(name = "unsatcert")` with a `local_path_override` to thi
 Rattle's library proofs are checked once and not for each planted bug. `BUILD_COMMAND` replaces `bazel` there. The scripts
 need `tsx`, git, make and a C and C++ compiler. `tests/check.sh` and `tests/mutants/` also run alone.
 
-- 28 `#[test]` functions in Rattle: accepting and rejecting certificates through `check` and through `Checker`, one per
+- 35 `#[test]` functions in Rattle: accepting and rejecting certificates through `replay`, `check` and `Checker`, one per
   rejection reason, and two for the example.
 - 30 hand-written certificates in `tests/certificates/small/`, each with its exact verdict and reason, run on a
   reference model written in TypeScript (`tests/model/`) and on the compiled program.
@@ -142,10 +148,10 @@ certificate is accepted.
 
 ## Planted bugs
 
-`tests/mutants/patches/` has 9 small changes to the code, each of which makes the code wrong: a `scan` that calls a clause
+`tests/mutants/patches/` has 10 small changes to the code, each of which makes the code wrong: a `scan` that calls a clause
 unit when two literals are open, a `follows` that says `Ok` when the hints run out, an `is_false` that ignores the stamp, a `new`
-that sets `refuted` for every formula, and five more. The proved build must fail on each, and it does: 5 stop at an open
-goal, and 4 because the proof written by hand no longer fits. The second kind is weaker evidence, since a harmless edit
+that sets `refuted` for every formula, an `add` that does not move its stamp on, and six more. The proved build must fail on each, and it does: 7 stop at an open
+goal, and 3 because the proof written by hand no longer fits. The second kind is weaker evidence, since a harmless edit
 can also break a proof.
 
     UNSATCERT_WORKSPACE=DIR tests/mutants/proved.sh      # DIR as above
