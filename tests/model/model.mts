@@ -1,5 +1,5 @@
 // Executable reference for the rule of LRAT. The program must give the same verdict on every test file. It is more lenient
-// about line breaks: a step may span lines there, and must stand on one line here.
+// about lines: a step may span some there, with comments between, and must stand on one line here.
 // It is written for clarity, not speed, and shares no structure with the checker (maps, not a stamped table).
 
 export const Rejection = {

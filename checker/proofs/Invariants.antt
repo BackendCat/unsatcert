@@ -5,7 +5,7 @@ from Rattle.core.specs.Sequences.Slice use between
 from Rattle.unsatcert.crate.given use
   dimacs-has_stray_return-given, dimacs-read_dimacs-given, dimacs-read_number-given, lrat-binary_number-given, lrat-count_blanks-given,
   lrat-impl-StepReader-a-added-given, lrat-impl-StepReader-a-next-given, lrat-impl-StepReader-a-read_hints-given,
-  lrat-impl-StepReader-a-text_heading-given, lrat-line_length-given, lrat-read_lrat-given, lrat-text_number-given,
+  lrat-line_length-given, lrat-read_lrat-given, lrat-text_number-given,
   add_marks-given, count_variables-given, false_negation-given, follows-given, has-given, impl-Checker-new-given, replay-given, reserve-given, resolvent-given,
   resolvents_follow-given, scan-given, verify-given, widened-given
 from Rattle.unsatcert.specs use
@@ -120,12 +120,6 @@ abbrev pub lrat-impl-StepReader-a-next {𝓁} : lrat-impl-StepReader-a-next-give
 lrat-impl-StepReader-a-next = record {
   steps = λ now. length now.self.old.rest.now ≤ length now.args.self.old.rest.now;
   steps-measure = λ now. length now.self.rest.now;
-}
-
-abbrev pub lrat-impl-StepReader-a-text_heading {𝓁} : lrat-impl-StepReader-a-text_heading-given {𝓁, _}
-lrat-impl-StepReader-a-text_heading = record {
-  comments = λ now. length now.self.old.rest.now ≤ length now.args.self.old.rest.now;
-  comments-measure = λ now. length now.self.rest.now;
 }
 
 abbrev pub lrat-impl-StepReader-a-added {𝓁} : lrat-impl-StepReader-a-added-given {𝓁, _}

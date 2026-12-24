@@ -64,7 +64,7 @@ fn accepts_skipped_ids()
 }
 
 #[test]
-fn accepts_hints_in_any_order()
+fn accepts_two_hints_in_the_other_order()
     panics_only_if { ⊤ }
 {
     let mut checker = Checker::new(four_binary_clauses());
@@ -138,7 +138,7 @@ fn rejects_a_flipped_literal()
 }
 
 #[test]
-fn rejects_any_clause_of_a_satisfiable_formula()
+fn rejects_the_empty_clause_for_a_satisfiable_formula()
     panics_only_if { ⊤ }
 {
     let mut checker = Checker::new(vec![vec![pos(1), pos(2)], vec![neg(1), pos(2)]]);
@@ -206,9 +206,24 @@ fn adds_rat(checker: &mut Checker, id: usize, clause: Clause, resolvents: &[Reso
     checker.add_rat(id, clause, &[], resolvents).is_ok()
 }
 
-/// `x3` is defined as "x1 or x2" by three clauses, none of which follows from the formula.
+/// `x3` is defined as "x1 or x2" by three clauses. The formula says nothing of `x3`, so none of them follows from it: with
+/// x1 and x2 true, x3 false breaks the first two, and with x1 and x2 false, x3 true breaks the third.
 #[test]
-fn accepts_the_definition_of_a_new_variable()
+fn accepts_a_definition_that_does_not_follow()
+    panics_only_if { ⊤ }
+{
+    let mut checker = Checker::new(vec![vec![pos(1), pos(4)], vec![pos(2), pos(4)]]);
+    assert!(adds_rat(&mut checker, 3, vec![pos(3), neg(1)], &[]));
+    assert!(adds_rat(&mut checker, 4, vec![pos(3), neg(2)], &[]));
+    let each_refuted_at_once = [Resolvent { clause: 3, hints: vec![] }, Resolvent { clause: 4, hints: vec![] }];
+    assert!(adds_rat(&mut checker, 5, vec![neg(3), pos(1), pos(2)], &each_refuted_at_once));
+    assert!(refuses(&mut checker, 6, vec![pos(3)], &[], Rejection::NoConflict));
+    assert!(!checker.is_refuted());
+}
+
+/// The same definition in a refutation that uses it.
+#[test]
+fn refutes_with_the_definition_of_a_new_variable()
     panics_only_if { ⊤ }
 {
     let mut checker = Checker::new(four_binary_clauses());
@@ -495,6 +510,16 @@ fn reads_the_same_steps_from_text_and_from_binary()
     assert!(read_lrat(text) == Ok(refutation_with_resolvents()));
     assert!(read_lrat(&binary) == Ok(refutation_with_resolvents()));
     assert!(read_lrat(b"") == Ok(vec![]));
+}
+
+#[test]
+fn reads_past_a_comment_inside_a_step()
+    panics_only_if { ⊤ }
+{
+    let step = || Step::Add { id: 3, clause: vec![], hints: vec![1, 2], resolvents: vec![] };
+    assert!(read_lrat(b"3 0 1\nc between 7 0\n2 0\n") == Ok(vec![step()]));
+    assert!(read_lrat(b"c\nc\n3 0 1 2 0\nc at the end") == Ok(vec![step()]));
+    assert!(read_lrat(b"3 0 1c\n2 0\n") == Err(NotLrat { offset: 3 }));
 }
 
 #[test]
