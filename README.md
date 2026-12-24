@@ -1,41 +1,74 @@
 # unsatcert
 
-Check that a SAT solver was right to answer "unsatisfiable". unsatcert is a Rattle library and a command-line program that
-replay the solver's LRAT certificate against the CNF formula. The library is proved: if `check` returns `true`, the formula
-has no satisfying assignment.
+Check that a SAT solver was right to say "unsatisfiable": a Rattle library and a command that replay its LRAT certificate against the CNF formula. In a proved build, an accepted certificate is proved to mean that no assignment satisfies the formula.
 
-Here `x` and `not x` are two clauses, and the certificate derives the empty clause from them:
+[![Rattle at commit 3237c14](https://img.shields.io/badge/Rattle-3237c14-5cc8b8)](https://github.com/anthropics/rattle/tree/3237c1496bb7566637d2bacf51c67d8c984d4e56)
+[![platform: x86-64 Linux](https://img.shields.io/badge/platform-x86--64%20Linux-e9a93c)](#limits)
+[![license: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
-```rattle
-let x = Literal { variable: 1, negated: false };
-let not_x = Literal { variable: 1, negated: true };
-let empty_clause = Step::Add { id: 3, clause: vec![], hints: vec![1, 2] };
-assert!(check(vec![vec![x], vec![not_x]], vec![empty_clause]));
+Rattle is a Rust-like language whose compiler checks proofs about the code. It is a research preview that you build from source, which takes hours: see [Install](#install).
+
+## Example
+
+`x` and `not x` are the clauses 1 and 2. The first certificate adds the empty clause as clause 3, from the hints 1 and 2. The second gives one hint only:
+
+```rust
+#![targets("x86_64-linux")]
+
+use unsatcert::{Literal, Step, replay};
+
+#[unconfined] // allows printing
+fn main() {
+    let x = Literal { variable: 1, negated: false };
+    let not_x = Literal { variable: 1, negated: true };
+    let formula = vec![vec![x], vec![not_x]];
+
+    let derives_empty_clause = vec![Step::Add { id: 3, clause: vec![], hints: vec![1, 2] }];
+    println!("{:?}", replay(formula.clone(), derives_empty_clause));
+
+    let one_hint_short = vec![Step::Add { id: 3, clause: vec![], hints: vec![1] }];
+    if let Err(failure) = replay(formula, one_hint_short) {
+        println!("{failure}");
+    }
+}
 ```
 
-## Usage
+It prints:
 
-### From your own crate
+```text
+Ok(())
+step 0: the hints end without a conflict
+```
 
-unsatcert is a Bazel module, fetched from GitHub. Rattle itself is a local checkout with its compiler built (see
-[Building and testing](#building-and-testing)), and the path names the `rattle/` folder in it. In `MODULE.bazel`:
+## Install
 
-```python
-bazel_dep(name = "rattle")
-local_path_override(module_name = "rattle", path = "/path/to/rattle/rattle")
+First [build Rattle](https://github.com/anthropics/rattle/blob/3237c1496bb7566637d2bacf51c67d8c984d4e56/rattle/README.md#building-from-source) at commit `3237c1496bb7566637d2bacf51c67d8c984d4e56`. Its README gives four to six hours on 12 cores, with 32 GiB of memory. You also need AVX2 and [Bazelisk](https://bazel.build/install/bazelisk) as `bazel`.
 
+Then make a folder with five files. `.bazelversion` and `.bazelrc` are copies of the ones in this repository, and `src/main.rt` is the example above. `MODULE.bazel` names both dependencies:
+
+```starlark
 bazel_dep(name = "unsatcert")
-archive_override(
+git_override(
     module_name = "unsatcert",
-    strip_prefix = "unsatcert-0.1.0",
-    urls = ["https://github.com/BackendCat/unsatcert/archive/refs/tags/v0.1.0.tar.gz"],
+    remote = "https://github.com/BackendCat/unsatcert.git",
+    tag = "v0.1.1",
+)
+
+bazel_dep(name = "rattle")
+local_path_override(
+    module_name = "rattle",
+    # the rattle/ folder in the checkout
+    path = "/path/to/rattle/rattle",
 )
 ```
 
-In `BUILD.bazel`:
+`BUILD.bazel` describes the program:
 
-```python
-load("@rattle//bazel:rules.bzl", "rattle_binary")
+```starlark
+load(
+    "@rattle//bazel:rules.bzl",
+    "rattle_binary",
+)
 
 rattle_binary(
     name = "program",
@@ -46,76 +79,58 @@ rattle_binary(
 )
 ```
 
-Copy `.bazelversion` and `.bazelrc` from this repository. The code above needs `use unsatcert::{Literal, Step, check};` and goes
-into the `main` of `src/main.rt`, marked `#[unconfined]`. `bazel run //:program` proves it, compiles it and runs it.
+`bazel run //:program` proves, compiles and runs it. The first run also checks Rattle's library: some minutes, up to 14 GiB.
 
-### From the command line
+## Library
+
+Ids are `usize` and variables `u32`. The formula's clauses get the ids 1, 2 and so on, so a hint 0 names no clause.
+
+| Call | Effect |
+|---|---|
+| `replay(formula: Vec<Clause>, steps: Vec<Step>) -> Result<(), Failure>` | Replays a whole certificate. `Err` says which step failed and why, or that none derived the empty clause |
+| `check(formula, steps) -> bool` | `replay` without the reason |
+| `Checker::new(formula)`, `add(id, clause, &hints) -> Result<(), Rejection>`, `remove(id)`, `is_refuted() -> bool` | A replay that you drive step by step. A rejected `add` leaves its id free |
+
+Data: `Literal { variable: u32, negated: bool }`, `Clause = Vec<Literal>`, `Step::Add { id, clause, hints }`, `Step::Remove(id)`. `Rejection` (six variants) and `Failure` (`Rejected { step, reason }`, `step` from 0, or `NoEmptyClause`) print with `{}`.
+
+## Prove your own function
+
+A function of yours can promise something about a certificate: [`example/`](example/src/lib.rt) has `follows_from`, with `ensures { result ≡ true → Entails premises [ conclusion ] }` after `ghost { from Rattle.unsatcert.specs use Entails };`. Write `Rattle.unsatcert.specs`, not the `specs` that messages print: in your crate `specs` is your own. The proof is [five lines](example/proofs/Lib.antt) and cites `holds_append` from `Rattle.unsatcert.specs.Lemmas`: a formula holds when each part holds. No clause promises acceptance, so `ensures { result ≡ true }` for a certificate that you hold cannot be proved. [docs/api.md](docs/api.md) shows the file.
+
+## Command line
 
 ```sh
 cadical --lrat --no-binary -q formula.cnf certificate.lrat
 bazel-bin/cli/unsatcert_cli formula.cnf certificate.lrat
 ```
 
-It prints `s VERIFIED` and exits with 0, or `s NOT VERIFIED: reason` and 1. If it cannot read its input or write the verdict, it
-exits with 2. A 22 MB certificate takes 0.095 s and 27 MB of memory, where the C checker `lrat-check` takes 0.222 s and 35 MB
-([measurements](docs/verification.md#speed)).
-
-## API
-
-| Item | |
-|---|---|
-| `check(formula, steps)` | replays a whole certificate and returns whether it refutes the formula |
-| `Checker::new(formula)` | starts a replay, for certificates that you read piece by piece; clauses get the ids 1, 2 and so on |
-| `Checker::add(id, clause, &hints)` | derives a clause by unit propagation over the hinted ones, or returns a `Rejection` |
-| `Checker::remove(id)` | forgets a clause |
-| `Checker::is_refuted()` | whether the empty clause was derived |
-| `Literal { variable, negated }` | a literal; a `Clause` is a `Vec<Literal>` |
-| `Step::Add { id, clause, hints }`, `Step::Remove(id)` | the steps that `check` takes |
-
-[`example/`](example/src/lib.rt) builds on `check`: `follows_from` tells whether a literal follows from some clauses, and has a
-proof of its own.
+It prints `s VERIFIED` and exits with 0, or `s NOT VERIFIED: reason` and 1. If it cannot read its input or write the verdict, it exits with 2. A 22 MB certificate takes 0.095 s and 27 MB of memory, where the C checker `lrat-check` takes 0.222 s and 35 MB ([measurements](docs/verification.md#speed)). Build it in a clone: [how](docs/verification.md#building-and-the-program).
 
 ## Guarantees
 
-The compiler proves the following in every proved build:
+In a build with proofs, the compiler has checked these for every formula and every list of steps:
 
-- If `check` returns `true`, every assignment of the variables makes some clause of the formula false. This holds for any
-  formula and any steps, however malformed.
+- If `replay` returns `Ok`, or `check` returns `true`, every assignment makes some clause of the formula false.
 - If `is_refuted` returns `true`, the same holds for the formula given to `Checker::new`, whatever was added and removed since.
-- If `add` returns `Ok`, the added clause follows from the formula.
-- Clauses can be removed at any time without affecting any of this.
-- Every call to the library returns, and none panics.
-- The program's replay accepts a certificate, whatever its bytes, only if the formula it is given is unsatisfiable.
+- If `add` returns `Ok`, the clause follows from the formula.
+- Every call returns, and none panics.
 
-The program's DIMACS and LRAT readers are proved safe, but that they read a file correctly is tested and not proved. The tests
-also compare the program with a reference model on CaDiCaL's certificates and 156 corrupted copies, and CaDiCaL confirms that
-every accepted formula is unsatisfiable. Details and how to re-check: [docs/verification.md](docs/verification.md).
+The statement to agree with is `Unsatisfiable` in [`checker/specs/Lib.antt`](checker/specs/Lib.antt). The program's DIMACS and LRAT readers are proved safe, not correct: a reader that dropped a clause could make a satisfiable file look refuted, and the proofs would not notice. Tests compare it with a model on CaDiCaL's certificates.
 
-## Limitations
+## Limits
 
-- RAT steps are rejected, so leave CaDiCaL's `--factor=1` off. Binary LRAT is not read, which is why `--no-binary` is there.
-- A rejection means that this certificate was not accepted. The formula may still be unsatisfiable.
-- Memory grows with the largest variable number, at 16 bytes each, and with skipped clause ids. A tiny file that names
-  variable 100000000 takes 1.5 GB. Running out of memory or stack aborts without a verdict.
-- The `p cnf` line has to match the formula, and the `%` line that ends SATLIB's files has to be removed.
-- The proofs rely on Rattle's compiler, a research preview whose front end is not verified.
+- RAT steps are rejected, so leave CaDiCaL's `--factor=1` off. Binary LRAT is not read: use `--no-binary`.
+- A rejection means only that this certificate was not accepted.
+- Memory grows with the largest variable number, at 16 bytes each. A tiny file that names variable 100000000 takes 1.5 GB. Running out of memory or stack aborts without a verdict.
+- The `p cnf` line has to match the formula; remove the `%` line that ends SATLIB's files.
+- The Rattle compiler is not itself verified; its [threat model](https://github.com/anthropics/rattle/blob/3237c1496bb7566637d2bacf51c67d8c984d4e56/rattle/docs/THREAT_MODEL.md) lists what you trust.
 
-## Building and testing
+## Documentation
 
-The Rattle compiler has to be built from source, at commit `3237c1496bb7566637d2bacf51c67d8c984d4e56` of
-https://github.com/anthropics/rattle. That takes three to six hours. Ours has the sha256
-`f33002fbf311d44a0c1d4df229dbcbed5bdb06e401a992fb12f615fdc35747e0`. You also need x86-64 Linux with AVX2, gcc, Bazelisk, 16 GiB
-of memory and 10 GB of disk.
-
-```sh
-mkdir -p .cache && ln -s /path/to/rattle .cache/upstream   # the folder that has rattle/ and antt/
-ln -s /path/to/rattle/rattle .cache/rattle
-bazel build //checker:unsatcert //example:example //cli:unsatcert_cli
-bazel test //checker:unsatcert_test //example:example_test
-```
-
-The first proved build also proves Rattle's library and takes a few minutes. `tests/run.sh` runs all other checks.
+- [`docs/api.md`](docs/api.md): every call with its clauses, first mistakes
+- [`docs/verification.md`](docs/verification.md): every theorem, trusted base, speed, checks
+- [CHANGELOG](CHANGELOG.md), [CONTRIBUTING](CONTRIBUTING.md), [SECURITY](SECURITY.md), [`example/`](example)
 
 ## License
 
-MIT, see [LICENSE](LICENSE).
+[MIT](LICENSE).
