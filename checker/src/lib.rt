@@ -18,7 +18,7 @@ pub use lrat::{NotLrat, read_lrat};
 /// Ids that one step may skip. Each skipped id takes a slot.
 const MAX_SKIPPED_IDS: usize = 1 << 24;
 
-/// Variables that one step may skip above the largest one so far. Each takes a mark.
+/// Variables that one step may skip. Each skipped one takes a mark.
 const MAX_SKIPPED_VARIABLES: usize = 1 << 24;
 
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
@@ -52,7 +52,7 @@ pub enum Rejection {
     IdNotIncreasing,
     /// The id is more than 2^24 above the next one, or the checker has taken 2^64 - 1 steps.
     TooManySkippedIds,
-    /// The clause names a variable more than 2^24 above the largest one so far.
+    /// The clause names a variable more than 2^24 above the next one, the first above all in the formula and in accepted steps.
     TooManySkippedVariables,
     /// A hint is the id of no stored clause: never added, removed, or not yet added.
     UnknownHint { hint: usize },
@@ -91,6 +91,8 @@ pub struct Checker {
     slots: Vec<Option<Clause>>,
     /// The last step that gave each variable a value, and that value.
     marks: Vec<(usize, bool)>,
+    /// One above the largest variable of the formula and of the accepted steps. A refused step may leave more marks.
+    variable_count: usize,
     /// What the next propagation records its values under. Every mark is older, and none is used twice, so that a step that
     /// was not accepted leaves nothing behind for the next.
     stamp: usize,
@@ -105,7 +107,7 @@ pub struct Checker {
 
 impl Model for Checker {
     ghost Value = { specs.Replay };
-    ghost Checker = { λ formula slots marks stamp implied refuted. record { formula = formula.1; implied = implied } };
+    ghost Checker = { λ formula slots marks variable_count stamp implied refuted. record { formula = formula.1; implied = implied } };
 }
 
 impl Checker {
@@ -132,7 +134,7 @@ impl Checker {
         'fill: while marks.len() < variable_count {
             marks.push((0, false));
         }
-        Checker { formula: seen, slots, marks, stamp: 1, implied: true, refuted }
+        Checker { formula: seen, slots, marks, variable_count, stamp: 1, implied: true, refuted }
     }
 
     /// Adds a clause that unit propagation derives from the hinted ones, in their order. A clause with a literal and its
@@ -144,8 +146,10 @@ impl Checker {
         ensures derived { result ≡ Ok tt → self.old.implied ≡ true → specs.Entails self.old.formula clause }
     {
         check_id(self.slots.len(), id)?;
+        let variable_count = count_variables(self.variable_count, &clause)?;
         follows(&self.slots, &mut self.marks, &mut self.stamp, &clause, hints)?;
         reserve(&mut self.slots, id);
+        self.variable_count = variable_count;
         self.refuted = self.refuted || clause.is_empty();
         self.slots[id] = Some(clause);
         Ok(())
@@ -160,6 +164,7 @@ impl Checker {
         ensures derived { result ≡ Ok tt → self.new.implied ≡ true → specs.Entails self.old.formula clause }
     {
         check_id(self.slots.len(), id)?;
+        let variable_count = count_variables(self.variable_count, &clause)?;
         match follows(&self.slots, &mut self.marks, &mut self.stamp, &clause, hints) {
             Ok(()) => {}
             Err(Rejection::NoConflict) => {
@@ -169,6 +174,7 @@ impl Checker {
             Err(rejection) => return Err(rejection),
         }
         reserve(&mut self.slots, id);
+        self.variable_count = variable_count;
         self.refuted = self.refuted || clause.is_empty();
         self.slots[id] = Some(clause);
         Ok(())
@@ -362,21 +368,17 @@ fn scan(clause: &[Literal], marks: &[(usize, bool)], step: usize) -> Scan
 }
 
 /// Records `value` for `variable` at this step. A new variable gets a mark first.
-fn mark(marks: &mut Vec<(usize, bool)>, step: usize, variable: u32, value: bool) -> Result<(), Rejection>
+fn mark(marks: &mut Vec<(usize, bool)>, step: usize, variable: u32, value: bool)
     requires started { 0 < step }
     requires older { specs.Older marks.old (step + 1) }
     ensures older { specs.Older marks.new (step + 1) }
-    ensures written { result ≡ Ok tt → specs.Records marks.new marks.old step variable value }
+    ensures written { specs.Records marks.new marks.old step variable value }
 {
     let index = variable as usize;
     if index >= marks.len() {
-        if index - marks.len() > MAX_SKIPPED_VARIABLES {
-            return Err(Rejection::TooManySkippedVariables);
-        }
         add_marks(marks, index);
     }
     marks[index] = (step, value);
-    Ok(())
 }
 
 /// Until there is a mark at `index`.
@@ -411,6 +413,21 @@ fn check_id(next: usize, id: usize) -> Result<(), Rejection> {
     Ok(())
 }
 
+/// `next` counts the variables up to the largest known one. The result counts those of the clause too.
+fn count_variables(next: usize, clause: &[Literal]) -> Result<usize, Rejection> {
+    let mut count = next;
+    for &literal in clause {
+        let variable = literal.variable as usize;
+        if variable >= count {
+            if variable - next > MAX_SKIPPED_VARIABLES {
+                return Err(Rejection::TooManySkippedVariables);
+            }
+            count = variable + 1;
+        }
+    }
+    Ok(count)
+}
+
 /// Replays the hints against the candidate's negation until one clause has no open literal, under a stamp of its own.
 fn follows(
     slots: &[Option<Clause>],
@@ -434,7 +451,7 @@ fn follows(
         if is_false(marks, step, Literal { variable: literal.variable, negated: !literal.negated }) {
             return Ok(());
         }
-        mark(marks, step, literal.variable, literal.negated)?;
+        mark(marks, step, literal.variable, literal.negated);
     }
     for &hint in hints {
         let stored = match slots.get(hint) {
@@ -443,7 +460,7 @@ fn follows(
         };
         match scan(stored, marks, step) {
             Scan::Conflict => return Ok(()),
-            Scan::Unit(literal) => mark(marks, step, literal.variable, !literal.negated)?,
+            Scan::Unit(literal) => mark(marks, step, literal.variable, !literal.negated),
             Scan::Open => return Err(Rejection::HintNotUnit { hint }),
         }
     }

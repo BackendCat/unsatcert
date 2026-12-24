@@ -130,7 +130,7 @@ export function checkFiles(dimacsText: string, lratText: string): Verdict {
 class Store {
   readonly clauses = new Map<number, Clause>();
   private highestId: number;
-  /** One above the largest variable seen, also in steps that were not accepted. */
+  /** One above the largest variable of the formula and of the accepted steps. */
   private variableCount: number;
 
   constructor(formula: Clause[]) {
@@ -144,16 +144,10 @@ class Store {
     /** The sign of each variable's false literal. */
     const falseSigns = new Map<number, boolean>();
     const isFalse = (literal: Literal) => falseSigns.get(literal.variable) === literal.negated;
-    const makeFalse = (literal: Literal): Rejection | undefined => {
-      if (literal.variable - this.variableCount > MAX_SKIPPED_VARIABLES) return Rejection.TooManySkippedVariables;
-      this.variableCount = Math.max(this.variableCount, literal.variable + 1);
-      falseSigns.set(literal.variable, literal.negated);
-      return undefined;
-    };
+    const makeFalse = (literal: Literal) => falseSigns.set(literal.variable, literal.negated);
     for (const literal of clause) {
       if (isFalse(opposite(literal))) return undefined;
-      const skipped = makeFalse(literal);
-      if (skipped) return skipped;
+      makeFalse(literal);
     }
     for (const hint of hints) {
       const stored = this.clauses.get(hint);
@@ -161,8 +155,7 @@ class Store {
       const open = stored.filter((literal) => !isFalse(literal));
       if (open.length === 0) return undefined;
       if (open.some((literal) => !isSame(literal, open[0]))) return Rejection.HintNotUnit;
-      const skipped = makeFalse(opposite(open[0]));
-      if (skipped) return skipped;
+      makeFalse(opposite(open[0]));
     }
     return Rejection.NoConflict;
   }
@@ -182,10 +175,13 @@ class Store {
   add(step: Step & { kind: "add" }): Rejection | undefined {
     if (step.id <= this.highestId) return Rejection.IdNotIncreasing;
     if (step.id - (this.highestId + 1) > MAX_SKIPPED_IDS) return Rejection.TooManySkippedIds;
+    const variableCount = step.clause.reduce((count, { variable }) => Math.max(count, variable + 1), this.variableCount);
+    if (variableCount - 1 - this.variableCount > MAX_SKIPPED_VARIABLES) return Rejection.TooManySkippedVariables;
     let reason = this.propagate(step.clause, step.hints);
     if (reason === Rejection.NoConflict) reason = this.resolve(step);
     if (reason) return reason;
     this.highestId = step.id;
+    this.variableCount = variableCount;
     this.clauses.set(step.id, step.clause);
     return undefined;
   }

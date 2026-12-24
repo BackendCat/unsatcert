@@ -104,7 +104,7 @@ follows-loop-literal-preserved known =
   let step = known.args.stamp.old in
   let left : known.loop-literal.literal-iterator ≡ literal ∷ known.borrow-next.new =
     grind_qf only (known.next.ensures.value, known.in-Some.is) in
-  let written = known.mark.ensures.written known.in_ok-mark.is in
+  let written = known.mark.ensures.written in
   (known.mark.ensures.older,
    λ formula.
      let before = known.loop-literal.invariant.1 formula in
@@ -124,7 +124,7 @@ follows-loop-hint-preserved known =
     grind_qf only (known.get.ensures.value, known.in-Some-get.is, known.in-Some-get-2.is) in
   let all_but_unit : AllFalseBut (values_of marks step) unit clause =
     grind_qf only (known.scan.ensures.unit unit known.in-Unit.is, known.deref-2.ensures.value, known.deref-3.ensures.value) in
-  let written = known.mark-in-Unit.ensures.written known.in_ok-mark-2.is in
+  let written = known.mark-in-Unit.ensures.written in
   (known.mark-in-Unit.ensures.older,
    λ formula entailed.
      forced_records known.borrow-mark-in-Unit.new marks step unit.variable (not unit.negated) formula candidate written
@@ -178,7 +178,7 @@ mark-returns-clause-older known =
   rw facts.0 (older_write known.if-index-len.marks known.args.step known.args.variable known.args.value facts.2)
 
 pub mark-returns-clause-written {𝓁} : mark-returns-clause-written-goal {𝓁}
-mark-returns-clause-written known _ =
+mark-returns-clause-written known =
   let facts = mark_facts known in
   rw facts.0 (records_write known.args.marks.old known.if-index-len.marks known.args.step known.args.variable known.args.value
     facts.1 facts.3)
@@ -222,8 +222,8 @@ impl-Checker-add-invariant_of-self-2 known =
   let slots = known.fields_of-self.slots in
   let clause = known.args.clause in
   let followed : Followed slots clause =
-    subst (λ store. Followed store clause) known.deref.ensures.value
-      (subst (Followed known.deref.result.now) known.deref-2.ensures.value (known.follows.ensures.derived known.in_ok-follows.is)) in
+    subst (λ store. Followed store clause) known.deref-2.ensures.value
+      (subst (Followed known.deref-2.result.now) known.deref-3.ensures.value (known.follows.ensures.derived known.in_ok-follows.is)) in
   let joins = follows_joins slots clause followed in
   let stored : known.borrow-deref_mut.new ≡ set known.borrow-reserve.new known.args.id (Some clause) =
     grind_qf only (known.deref_mut.ensures.before, known.deref_mut.ensures.after, known.end-value) in
@@ -248,8 +248,8 @@ impl-Checker-add_rat-invariant_of-self-2 known =
   let slots = known.fields_of-self.slots in
   let clause = known.args.clause in
   let follows_from : known.follows.result ≡ Ok tt → Followed slots clause =
-    λ accepted. subst (λ store. Followed store clause) known.deref.ensures.value
-      (subst (Followed known.deref.result.now) known.deref-2.ensures.value (known.follows.ensures.derived accepted)) in
+    λ accepted. subst (λ store. Followed store clause) known.deref-2.ensures.value
+      (subst (Followed known.deref-2.result.now) known.deref-3.ensures.value (known.follows.ensures.derived accepted)) in
   let joins : CanJoin slots clause = elim known.match-follows.branch [
       inl way ↦ follows_joins slots clause (follows_from way.in-Ok.is)
     | inr way ↦ subst (λ store. CanJoin store clause) way.deref-in-NoConflict.ensures.value

@@ -6,7 +6,7 @@ from Rattle.unsatcert.crate.given use
   dimacs-has_stray_return-given, dimacs-read_dimacs-given, dimacs-read_number-given, lrat-binary_number-given, lrat-count_blanks-given,
   lrat-impl-StepReader-a-added-given, lrat-impl-StepReader-a-next-given, lrat-impl-StepReader-a-read_hints-given,
   lrat-impl-StepReader-a-text_heading-given, lrat-line_length-given, lrat-read_lrat-given, lrat-text_number-given,
-  add_marks-given, follows-given, has-given, impl-Checker-new-given, replay-given, reserve-given, resolvent-given,
+  add_marks-given, count_variables-given, follows-given, has-given, impl-Checker-new-given, replay-given, reserve-given, resolvent-given,
   resolvents_follow-given, scan-given, verify-given
 from Rattle.unsatcert.specs use
   AllEntailed, AllFalse, AllFalseBut, Assignment, Clause, Entails, Followed, Forced, Formula, Older, Within, clause_holds,
@@ -37,6 +37,9 @@ add_marks = record {
     × ((step v : ℕ) → 0 < step → values_of now.marks.old step v ≡ values_of now.args.marks.old step v);
   fill-measure = λ now. now.index + 1 - length now.marks;
 }
+
+abbrev pub count_variables {𝓁} : count_variables-given {𝓁, _}
+count_variables = record { loop-literal = λ now. now.next ≤ now.count }
 
 abbrev pub reserve {𝓁} : reserve-given {𝓁, _}
 reserve = record {

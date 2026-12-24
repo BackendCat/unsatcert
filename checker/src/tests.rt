@@ -174,6 +174,27 @@ fn accepts_a_new_variable_unless_it_is_far_above_the_others()
 }
 
 #[test]
+fn a_rejected_step_does_not_raise_the_limit_on_variables()
+    panics_only_if { ⊤ }
+{
+    let first_too_large = 2 + (1 << 24) + 1;
+    let mut checker = Checker::new(vec![vec![pos(1)]]);
+    assert!(refuses(&mut checker, 2, vec![pos(2)], &[], Rejection::NoConflict));
+    let far = vec![pos(first_too_large), neg(first_too_large)];
+    assert!(refuses(&mut checker, 2, far, &[], Rejection::TooManySkippedVariables));
+}
+
+#[test]
+fn the_limit_on_variables_does_not_depend_on_the_order_of_literals()
+    panics_only_if { ⊤ }
+{
+    let mut checker = Checker::new(vec![vec![pos(1)]]);
+    let largest = i32::MAX as u32;
+    assert!(refuses(&mut checker, 2, vec![pos(1), neg(1), pos(largest)], &[], Rejection::TooManySkippedVariables));
+    assert!(refuses(&mut checker, 2, vec![pos(largest), pos(1), neg(1)], &[], Rejection::TooManySkippedVariables));
+}
+
+#[test]
 fn accepts_a_tautology_without_hints()
     panics_only_if { ⊤ }
 {
