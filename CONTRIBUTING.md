@@ -1,0 +1,35 @@
+# Contributing
+
+## Before a change
+
+- Open an issue first for a change of a promise: a clause in `checker/src/lib.rt`, a definition in `checker/specs/Lib.antt`,
+  a theorem in `checker/proofs/`. A weaker clause, or a precondition, breaks callers' proofs. A stronger clause breaks none.
+- The README's list of guarantees is the list of what is proved. Do not add a sentence that no clause or test backs.
+
+## Setting up
+
+[docs/verification.md](docs/verification.md#building-and-the-program) lists the tools: a Rattle compiler built at the pinned
+commit, Bazel through Bazelisk, gcc, and for the other checks `tsx`, git and make. Link your Rattle checkout as
+`.cache/rattle` and `.cache/upstream`, as that page says.
+
+## Checks
+
+```sh
+tests/run.sh
+```
+
+It runs the README's example, the AnTT check of the definitions and lemmas, the proved build with its tests, the 10 planted
+bugs, the model on the hand-written certificates, the compiled program, and the differential run on CaDiCaL's certificates.
+A step whose tool is missing is skipped and named; a change is ready when no step fails and you say which were skipped.
+
+## Rules
+
+- A new function in `checker/` gets its `requires` and `ensures`. The crate is `#![total]`: no `partial`, no `unproved`,
+  no axiom.
+- A new theorem is checked by AnTT with no hole (`?`) and no `axiom`.
+- A change to the code needs a case in `checker/src/tests.rt` or in `tests/certificates/small/`: a proof does not show
+  that the specification is what a user wants.
+- A new planted bug is a patch in `tests/mutants/patches` that the proved build must refuse.
+- If you change an example, change the document that shows it: `tests/readme.sh` compares them.
+- Comments say why, not what. Text in code and documents is plain ASCII, except for AnTT's own symbols and real output.
+- One change in one commit, with a one-line message that says what it does.
