@@ -1,0 +1,37 @@
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+
+from Prim.Native.Nat use ℕ
+from Rattle.std.specs.Lemmas.Fs use ghost_for
+from Rattle.unsatcert_cli.crate.given use is_path-given, judge-given, judge_files-given, read_to_end-given
+from Rattle.unsatcert_cli.specs use HasRead, Judging
+from RattleLanguage.Options use all
+from native.Bool use ltb
+from native.List use length
+from std.Bool use true
+from std.List use List
+from std.Path use ◌≡◌
+
+abbrev pub is_path {𝓁} : is_path-given {𝓁, _}
+is_path = record {
+  loop-byte = λ now. all (ltb 0) now.byte-iterator ≡ true → all (ltb 0) now.args.text.now ≡ true;
+}
+
+abbrev pub read_to_end {𝓁} : (file : _) (ghosts : _) → read_to_end-given {𝓁, _} file ghosts
+read_to_end _ ghosts = record {
+  blocks = λ now.
+    HasRead ghosts.path now.file.old.descriptor now.file.old.session.calls now.bytes
+    × (now.file.old.session.id ≡ now.args.file.old.session.id)
+    × (now.file.old.session.run ≡ now.args.file.old.session.run);
+}
+
+abbrev pub judge {𝓁} : (ghosts : _) → judge-given {𝓁} ghosts
+judge ghosts = record {
+  File-ghosts = record { allows = ghost_for (Judging ghosts.paths) };
+  StdoutSession-ghosts = record { allows = ghost_for (Judging ghosts.paths) };
+  read_to_end-formula_bytes-ghosts = λ _. record { paths = ghosts.paths; path = ghosts.paths.formula };
+  read_to_end-certificate_bytes-ghosts = λ _. record { paths = ghosts.paths; path = ghosts.paths.certificate };
+}
+
+abbrev pub judge_files {𝓁} : judge_files-given {𝓁}
+judge_files = record { judge-ghosts = λ args. record { paths = record { formula = args.formula; certificate = args.certificate } } }

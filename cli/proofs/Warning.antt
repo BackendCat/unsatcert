@@ -1,0 +1,63 @@
+-- A write to standard error is a call of the program's own, in session 0, and leaves the files as they are.
+from Prim.Native.Nat use suc, zero, ℕ
+from Rattle.std.specs.Lemmas.Files use no_files, stage_after
+from Rattle.std.specs.System.Files use
+  AreFiles, Stage, WithFiles, is_standard, misused, next_stage, stage_from, stage_in, standard
+from Rattle.std.specs.System.Fs.Clauses use IsWrite
+from Rattle.std.specs.System.Io use Writes
+from RattleDenotation.Platform use Exchange
+from RattleDescriptions.Io.Sessions use Log, OwnStep, Preserves, Step, history, no_calls, own_calls, then_call
+from native.Bool use eqb
+from std.Bool use Bool, cond, false, true
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Logic use inl, inr, ◌⊎◌
+from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+
+one_of_two : (fits : Bool) (calls : List Exchange) →
+  let stage = stage_from (cond fits standard misused) calls in (stage ≡ standard) ⊎ (stage ≡ misused)
+one_of_two true [] = inl refl
+one_of_two false [] = inr refl
+one_of_two true (call ∷ rest) = one_of_two (is_standard call) rest
+one_of_two false (_ ∷ rest) = one_of_two false rest
+
+own_call_fits : (log : Log) (call : Exchange) → is_standard call ≡ true → AreFiles log → AreFiles (then_call log 0 call)
+own_call_fits log call fits files zero wrong =
+  elim (one_of_two true (history 0 log)) [
+      inr already ↦ files 0 already
+    | inl still ↦
+        let after : stage_in 0 (history 0 log ++ [ call ]) ≡ standard =
+          stage_after {0} standard (history 0 log) [ call ]
+          ∙ ap (λ stage. next_stage stage call) still ∙ ap (λ b. cond b standard misused) fits in
+        let clash : standard ≡ misused = sym after ∙ wrong in cc only clash ]
+own_call_fits log call _ files (suc n) wrong =
+  let other : false ≡ eqb (suc n) 0 = grind in
+  files (suc n)
+    (ap (λ b. stage_in (suc n) (cond b (history (suc n) log ++ [ call ]) (history (suc n) log))) other ∙ wrong)
+
+last_or : Exchange → List Exchange → Exchange
+last_or other [] = other
+last_or _ (call ∷ rest) = last_or call rest
+
+last_is : (other call : Exchange) (calls : List Exchange) → last_or other (calls ++ [ call ]) ≡ call
+unfolding last_or
+last_is _ _ [] = refl
+last_is _ call (first ∷ rest) = last_is first call rest
+
+pub may_warn {κ} : (Claim : Log → Type κ) (bytes : List ℕ) (old : List Exchange) → Claim no_calls
+  → ((log : Log) (call : Exchange) → IsWrite 2 bytes call → Claim log → Claim (then_call log 0 call))
+  → (step : Step) → OwnStep (Writes 2 bytes old) step → Preserves (WithFiles Claim) step
+may_warn Claim bytes old at_first may step own = record {
+  at_first = (no_files {0}, at_first);
+  keeps = λ kept.
+    let it = own.holds in
+    let same : it.call ≡ step.call =
+      sym (last_is it.call it.call old) ∙ ap (last_or it.call) it.is_next ∙ last_is it.call step.call (own_calls step.before) in
+    let is : IsWrite 2 bytes it.call = record {
+      request = λ i. record { name = sym it.name i; arguments = sym it.arguments i; sent = sym it.sent i };
+      at_most = it.at_most;
+    } in
+    let fits : is_standard it.call ≡ true = λ i. is_standard (record it.call { request = sym is.request i }) in
+    subst (WithFiles Claim) {x = then_call step.before 0 it.call} {y = then_call step.before step.session step.call}
+      (λ i. then_call step.before (own.is_own i) (same i))
+      (own_call_fits step.before it.call fits kept.0, may step.before it.call is kept.1);
+}

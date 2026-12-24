@@ -1,58 +1,152 @@
 //! Usage: unsatcert_cli FORMULA.cnf CERTIFICATE.lrat. Prints "s VERIFIED" and exits 0, or says why not and exits 1.
 //! Exits 2 without a verdict if it cannot read its input or write its answer.
-//! The library's `verify` decides. That this program hands it the bytes of the two files is tested, not proved.
+//! The library's `verify` decides. That "s VERIFIED" is written only about the bytes of the first file is proved too.
 
 #![targets("x86_64-linux")]
 
+ghost { from Rattle.std.specs.System.Files use Kept };
+
+use std::env::{self, Args};
 use std::ffi::OsString;
-use std::io::{self, Errno, Write};
+use std::fs::File;
+use std::fs::logged::Logged;
+use std::io;
 use unsatcert::{Refusal, verify};
 
 const NO_VERDICT: u8 = 2;
-const STANDARD_OUTPUT: u32 = 1;
-const INTERRUPTED: u16 = 4;
+const STANDARD_ERROR: u32 = 2;
+const BLOCK: usize = 1 << 16;
 
-#[unconfined]
-fn main() -> u8 {
-    let arguments: Vec<OsString> = std::env::args_os().collect();
-    if arguments.len() != 3 {
-        return give_up("usage: unsatcert_cli FORMULA.cnf CERTIFICATE.lrat");
-    }
-    let Ok(formula_bytes) = std::fs::read(&arguments[1]) else {
-        return give_up("cannot read the formula's file");
+fn main() -> u8
+    always io { Kept (specs.Judging (specs.paths_in this-call.inputs.arguments)) io.log }
+    ensures io { result ≡ 0 → specs.IsRefuted (specs.paths_in this-call.inputs.arguments) io.log }
+{
+    let judged = match two_paths(&mut env::args()) {
+        Some((formula, certificate)) => judge_files(formula, certificate),
+        None => Err(String::from("usage: unsatcert_cli FORMULA.cnf CERTIFICATE.lrat")),
     };
-    let Ok(certificate_bytes) = std::fs::read(&arguments[2]) else {
-        return give_up("cannot read the certificate's file");
-    };
-    let (answer, status) = match verify(&formula_bytes, &certificate_bytes) {
-        Ok(()) => (String::from("s VERIFIED\n"), 0),
-        Err(Refusal::Formula(reason)) => return give_up(&format!("{}", Refusal::Formula(reason))),
-        Err(refusal) => (format!("s NOT VERIFIED: {refusal}\n"), 1),
-    };
-    if !print(answer.as_bytes()) {
-        return give_up("cannot write the verdict");
-    }
-    status
-}
-
-/// Whether all of it was written. `io::stdout()` would call a write to a closed output a success.
-#[unconfined]
-fn print(mut bytes: &[u8]) -> bool {
-    while !bytes.is_empty() {
-        match io::write(STANDARD_OUTPUT, bytes) {
-            Ok(0) => return false,
-            Ok(count) => bytes = bytes.split_at(count).1,
-            Err(Errno(INTERRUPTED)) => {}
-            Err(_) => return false,
+    match judged {
+        Ok(status) => status,
+        Err(reason) => {
+            give_up(&reason);
+            NO_VERDICT
         }
     }
-    true
+}
+
+/// `None` unless exactly two are given behind the program's name.
+fn two_paths(arguments: &mut Args) -> Option<(OsString, OsString)>
+    ensures {
+        (formula certificate : List ℕ) → result ≡ Some (formula, certificate)
+        → (specs.paths_in arguments.old ≡ record { formula = formula; certificate = certificate })
+          × specs.IsPath formula × specs.IsPath certificate
+    }
+{
+    let _program = arguments.next_bytes()?;
+    let formula = next_path(arguments)?;
+    let certificate = next_path(arguments)?;
+    if arguments.next_bytes().is_some() {
+        return None;
+    }
+    Some((formula, certificate))
+}
+
+/// `None` if there is none left, or if Linux would not take it as a path.
+fn next_path(arguments: &mut Args) -> Option<OsString>
+    ensures { specs.TakesPath arguments.old result arguments.new }
+{
+    let bytes = arguments.next_bytes()?;
+    if !is_path(bytes) {
+        return None;
+    }
+    Some(OsString::from_vec(bytes.to_vec()))
+}
+
+fn is_path(text: &[u8]) -> bool
+    ensures { result ≡ true → specs.IsPath text.now }
+{
+    for &byte in text {
+        if byte == 0 {
+            return false;
+        }
+    }
+    text.len() < 4096
+}
+
+/// The exit status of a verdict, or why there is none.
+fn judge_files(formula: OsString, certificate: OsString) -> Result<u8, String>
+    requires plain { specs.IsPath formula × specs.IsPath certificate }
+    requires io { length io.old ≡ 0 }
+    always io { Kept (specs.Judging (record { formula = formula; certificate = certificate })) io.log }
+    ensures io { result ≡ Ok 0 → specs.WasRefuted (record { formula = formula; certificate = certificate }) this-call.ends }
+{
+    judge(formula, certificate)
+}
+
+/// As `judge_files`, whose proof picks `paths`: in here the two names are moved into `open`.
+fn judge(formula: OsString, certificate: OsString) -> Result<u8, String>
+    ghost paths: { specs.Paths }
+    requires are_named { (formula ≡ paths.formula) × (certificate ≡ paths.certificate) }
+    requires are_paths { specs.IsPath formula × specs.IsPath certificate }
+    requires io { length io.old ≡ 0 }
+    always io { Kept (specs.Judging paths) io.log }
+    ensures io { result ≡ Ok 0 → specs.WasRefuted paths this-call.ends }
+{
+    let Ok(mut formula) = File::open(formula) else {
+        return Err(String::from("cannot read the formula's file"));
+    };
+    let Some(formula_bytes) = read_to_end(&mut formula) else {
+        return Err(String::from("cannot read the formula's file"));
+    };
+    let Ok(mut certificate) = File::open(certificate) else {
+        return Err(String::from("cannot read the certificate's file"));
+    };
+    let Some(certificate_bytes) = read_to_end(&mut certificate) else {
+        return Err(String::from("cannot read the certificate's file"));
+    };
+    let mut output = io::stdout_session();
+    let (line, status) = match verify(&formula_bytes, &certificate_bytes) {
+        Ok(()) => (b"s VERIFIED\n".to_vec(), 0),
+        Err(Refusal::Formula(reason)) => return Err(format!("{}", Refusal::Formula(reason))),
+        Err(refusal) => {
+            let mut line = b"s NOT VERIFIED: ".to_vec();
+            line.extend_from_slice(format!("{refusal}\n").as_bytes());
+            (line, 1)
+        }
+    };
+    match output.write(&line) {
+        Ok(count) if count == line.len() => Ok(status),
+        _ => Err(String::from("cannot write the verdict")),
+    }
+}
+
+/// The bytes from here to the end of the file. `None` if a read fails.
+fn read_to_end(file: &mut File) -> Option<Vec<u8>>
+    ghost paths: { specs.Paths }
+    ghost path: { List ℕ }
+    requires claim { specs.IsClaim paths File-ghosts.allows }
+    requires opened { specs.HasRead path file.old.descriptor file.old.session.calls [] }
+    ensures { (bytes : List ℕ) → result ≡ Some bytes → specs.Finished path bytes file.old.session file.new.session }
+{
+    let mut bytes = Vec::new();
+    let mut block = [0; BLOCK];
+    'blocks: loop {
+        let Ok(count) = file.read(&mut block) else {
+            return None;
+        };
+        if count == 0 {
+            return Some(bytes);
+        }
+        bytes.extend_from_slice(block.split_at(count).0);
+    }
 }
 
 /// Standard error may be closed too, and then only the status tells.
-#[unconfined]
-fn give_up(reason: &str) -> u8 {
-    let mut errors = io::stderr();
-    let _ = errors.write_all(format!("unsatcert_cli: {reason}\n").as_bytes());
-    NO_VERDICT
+fn give_up(reason: &str)
+    always io { (paths : specs.Paths) → Kept (specs.Judging paths) io.log }
+{
+    let line = format!("unsatcert_cli: {reason}\n");
+    if !line.is_empty() {
+        let _ = io::write(STANDARD_ERROR, line.as_bytes());
+    }
 }

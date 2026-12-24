@@ -1,0 +1,87 @@
+-- What the program promises about its calls to the system. Read `IsNext`: the line "s VERIFIED" goes to standard output only
+-- after the file that the first argument names was read from its beginning to its end, and the bytes that it gave are a
+-- DIMACS file whose formula no assignment satisfies.
+from Prim.Native.Nat use suc, ℕ
+pub from Rattle.std.specs.System.Files use Kept
+pub from Rattle.std.specs.System.Fs.Clauses use IsPath
+from Rattle.std.specs.System.Fs.Clauses use Ghost, IsClose, IsOpen, IsRead, IsStart, IsWrite
+from Rattle.std.specs.System.Io use bytes_read
+from Rattle.std.specs.Lemmas.Fs use Means
+from Rattle.unsatcert.specs.Dimacs use UnsatisfiableText
+from RattleDenotation.Platform use Exchange
+from RattleDescriptions.Io.Known use HasMade, MayBe, Run, Session
+from RattleDescriptions.Io.Sessions use Log, history, no_calls, then_call
+from RattleGenerated.Prelude use None, Option, Some
+from RattleIntegers.Integer use pos
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Path use ◌≡◌
+
+pub record Paths : Type 0 where
+  pub formula : List ℕ
+  pub certificate : List ℕ
+
+-- The first argument is the program's own name.
+abbrev pub paths_in : (arguments : List (List ℕ)) → Paths
+paths_in (_ ∷ formula ∷ certificate ∷ _) = record { formula = formula; certificate = certificate }
+paths_in _ = record { formula = []; certificate = [] }
+
+-- These calls opened the file and read on, none of them failed, and these are the bytes that they gave.
+pub data HasRead (path : List ℕ) (descriptor : ℕ) : (calls : List Exchange) (bytes : List ℕ) → Type 0 where
+  opened : (call : Exchange) → IsOpen (path ++ [ 0 ]) call → call.result ≡ pos descriptor → HasRead path descriptor [ call ] []
+  read_on : (calls : List Exchange) (bytes : List ℕ) (call : Exchange) (room count : ℕ) → HasRead path descriptor calls bytes
+    → IsRead descriptor (suc room) call → call.result ≡ pos count
+    → HasRead path descriptor (calls ++ [ call ]) (bytes ++ bytes_read call)
+
+-- And then a read with room for a byte gave none: that is the end of the file.
+pub record IsWholeFile (path bytes : List ℕ) (calls : List Exchange) : Type 0 where
+  pub descriptor : ℕ
+  pub before : List Exchange
+  pub last : Exchange
+  pub room : ℕ
+  pub has_read : HasRead path descriptor before bytes
+  pub reads_again : IsRead descriptor (suc room) last
+  pub gives_nothing : last.result ≡ pos 0
+  pub are_all : before ++ [ last ] ≡ calls
+
+-- "s VERIFIED" and a line feed.
+abbrev pub verified : List ℕ
+verified = [ 115, 32, 86, 69, 82, 73, 70, 73, 69, 68, 10 ]
+
+-- "s NOT VERIFIED: "
+abbrev pub not_verified : List ℕ
+not_verified = [ 115, 32, 78, 79, 84, 32, 86, 69, 82, 73, 70, 73, 69, 68, 58, 32 ]
+
+-- By now the program has read the whole of the formula's file, and no assignment satisfies what it says.
+abbrev pub IsRefuted : Paths → Log → Type 0
+IsRefuted paths now =
+  (text : List ℕ) × (calls later : List Exchange) × IsWholeFile paths.formula text calls × (calls ++ later ≡ history 1 now)
+  × UnsatisfiableText text
+
+-- Session 1 is the formula's file, 2 the certificate's, 3 standard output, and 0 the rest.
+pub data IsNext (paths : Paths) (earlier : Log) (call : Exchange) : (session : ℕ) → Type 0 where
+  opens_formula : IsOpen (paths.formula ++ [ 0 ]) call → IsNext paths earlier call 1
+  opens_certificate : IsOpen (paths.certificate ++ [ 0 ]) call → IsNext paths earlier call 2
+  reads : (session descriptor size : ℕ) → IsRead descriptor size call → IsNext paths earlier call session
+  closes : (session descriptor : ℕ) → IsClose descriptor call → IsNext paths earlier call session
+  starts : IsStart call → IsNext paths earlier call 3
+  says_verified : IsRefuted paths earlier → IsWrite 1 verified call → IsNext paths earlier call 3
+  says_not_verified : (reason : List ℕ) → IsWrite 1 (not_verified ++ reason) call → IsNext paths earlier call 3
+  says_why : (bytes : List ℕ) → IsWrite 2 bytes call → IsNext paths earlier call 0
+
+abbrev pub Judging : Paths → Log → Type 0
+Judging _ no_calls = Unit {0}
+Judging paths (then_call earlier session call) = Judging paths earlier × IsNext paths earlier call session
+
+abbrev pub IsClaim {κ} : Paths → Ghost {κ} → Type κ
+IsClaim paths ghost = Means ghost (Judging paths)
+
+abbrev pub WasRefuted : Paths → Run → Type 0
+WasRefuted paths run = (now : Log) → MayBe run now → IsRefuted paths now
+
+abbrev pub TakesPath : (old : List (List ℕ)) → Option (List ℕ) → (new : List (List ℕ)) → Type 0
+TakesPath old (Some path) new = (old ≡ path ∷ new) × IsPath path
+TakesPath _ None _ = Unit {0}
+
+-- What a finished read leaves to rely on, whatever other calls come later.
+abbrev pub Finished : (path bytes : List ℕ) → (old new : Session) → Type 0
+Finished path bytes old new = IsWholeFile path bytes new.calls × HasMade new × (new.id ≡ old.id) × (new.run ≡ old.run)
