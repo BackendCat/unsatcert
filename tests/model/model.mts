@@ -1,15 +1,15 @@
-// Executable reference for the rule of the LRAT subset. The program must give the same verdict on every test file. It is more
-// lenient about line breaks: a step may span lines there, and must stand on one line here.
+// Executable reference for the rule of LRAT. The program must give the same verdict on every test file. It is more lenient
+// about line breaks: a step may span lines there, and must stand on one line here.
 // It is written for clarity, not speed, and shares no structure with the checker (maps, not a stamped table).
 
 export const Rejection = {
   IdNotIncreasing: "IdNotIncreasing",
   TooManySkippedIds: "TooManySkippedIds",
-  UnknownVariable: "UnknownVariable",
+  TooManySkippedVariables: "TooManySkippedVariables",
   UnknownHint: "UnknownHint",
   HintNotUnit: "HintNotUnit",
   NoConflict: "NoConflict",
-  NegativeHint: "NegativeHint",
+  ResolventNotRefuted: "ResolventNotRefuted",
   Malformed: "Malformed",
   BadDimacs: "BadDimacs",
   NoEmptyClause: "NoEmptyClause",
@@ -17,9 +17,13 @@ export const Rejection = {
 export type Rejection = (typeof Rejection)[keyof typeof Rejection];
 
 export const MAX_SKIPPED_IDS = 1 << 24;
+export const MAX_SKIPPED_VARIABLES = 1 << 24;
 
 /** Solvers number variables with a signed 32-bit integer. */
 const MAX_COUNT = 0x7fffffff;
+
+/** The program stops reading a number whose digits but the last are above this. */
+const MAX_LEADING_DIGITS = 2 ** 40;
 
 export interface Literal {
   variable: number;
@@ -30,15 +34,21 @@ export type Clause = Literal[];
 export type Verdict = { accepted: true } | { accepted: false; reason: Rejection; line: number };
 
 export type Step =
-  | { kind: "add"; id: number; clause: Clause; hints: number[] }
+  | { kind: "add"; id: number; clause: Clause; hints: number[]; resolvents: Map<number, number[]> }
   | { kind: "delete"; ids: number[] };
 
-const linesOf = (text: string) => text.split(/\r?\n/);
+export const linesOf = (text: string) => text.split(/\r?\n/);
 
 /** Only spaces and tabs separate words, so `trim` and `\s`, which know more blanks, do not serve. */
 const wordsOf = (line: string) => line.split(/[ \t]+/).filter((word) => word !== "");
 
 const isBlankOrComment = (words: string[]) => words.length === 0 || words[0].startsWith("c");
+
+const literalOf = (value: number): Literal => ({ variable: Math.abs(value), negated: value < 0 });
+
+const isSame = (one: Literal, other: Literal) => one.variable === other.variable && one.negated === other.negated;
+
+const opposite = (literal: Literal): Literal => ({ ...literal, negated: !literal.negated });
 
 /** The clauses of the lines after the header; undefined when a word is not a number or the last clause is not closed. */
 export function parseClauses(lines: string[]): Clause[] | undefined {
@@ -55,7 +65,7 @@ export function parseClauses(lines: string[]): Clause[] | undefined {
         clauses.push(current);
         current = [];
       } else {
-        current.push({ variable: Math.abs(value), negated: value < 0 });
+        current.push(literalOf(value));
       }
     }
   }
@@ -73,32 +83,40 @@ export function parseDimacs(text: string): Clause[] | undefined {
   if (Number(words[2]) > MAX_COUNT || Number(words[3]) > MAX_COUNT) return undefined;
   const clauses = parseClauses(lines.slice(headerIndex + 1));
   if (clauses === undefined || clauses.length !== Number(words[3])) return undefined;
-  const largestVariable = Math.max(0, ...clauses.flat().map((literal) => literal.variable));
+  const largestVariable = clauses.flat().reduce((largest, literal) => Math.max(largest, literal.variable), 0);
   return largestVariable <= Number(words[2]) ? clauses : undefined;
 }
 
-/** Returns the steps, or the line number of the first line that is not in the text subset. */
-export function parseLrat(text: string): Step[] | { malformedLine: number } {
-  const steps: Step[] = [];
-  const lines = linesOf(text);
-  for (let index = 0; index < lines.length; index++) {
-    const tokens = wordsOf(lines[index]);
-    if (isBlankOrComment(tokens)) continue;
-    const digits = tokens.filter((token, position) => position !== 1 || token !== "d");
-    const numbers = digits.map(Number);
-    if (!digits.every((token) => /^-?[0-9]+$/.test(token)) || numbers.length < 2 || numbers[numbers.length - 1] !== 0) {
-      return { malformedLine: index + 1 };
-    }
-    if (tokens[1] === "d") {
-      steps.push({ kind: "delete", ids: numbers.slice(1, -1) });
+/** The step on one line of LRAT text, "nothing" for a blank line or a comment, and undefined for a line that is no LRAT. */
+export function parseStep(line: string): Step | "nothing" | undefined {
+  const words = wordsOf(line);
+  if (isBlankOrComment(words)) return "nothing";
+  const isDeletion = words[1] === "d";
+  const digits = isDeletion ? words.toSpliced(1, 1) : words;
+  if (!digits.every((word) => /^-?[0-9]+$/.test(word))) return undefined;
+  const numbers = digits.map(Number);
+  if (numbers.some((value) => Math.trunc(Math.abs(value) / 10) > MAX_LEADING_DIGITS)) return undefined;
+  const [id, ...rest] = numbers;
+  if (id <= 0 || rest.pop() !== 0) return undefined;
+  if (isDeletion) return rest.every((deleted) => deleted > 0) ? { kind: "delete", ids: rest } : undefined;
+
+  const end = rest.indexOf(0);
+  if (end === -1) return undefined;
+  const literals = rest.slice(0, end);
+  if (literals.some((value) => value > MAX_COUNT || value < -MAX_COUNT - 1)) return undefined;
+  const hints: number[] = [];
+  const resolvents = new Map<number, number[]>();
+  let group = hints;
+  for (const hint of rest.slice(end + 1)) {
+    if (hint === 0) return undefined;
+    if (hint > 0) {
+      group.push(hint);
       continue;
     }
-    const firstZero = numbers.indexOf(0, 1);
-    if (firstZero === numbers.length - 1) return { malformedLine: index + 1 };
-    const clause = numbers.slice(1, firstZero).map((value) => ({ variable: Math.abs(value), negated: value < 0 }));
-    steps.push({ kind: "add", id: numbers[0], clause, hints: numbers.slice(firstZero + 1, -1) });
+    group = [];
+    if (!resolvents.has(-hint)) resolvents.set(-hint, group);
   }
-  return steps;
+  return { kind: "add", id, clause: literals.map(literalOf), hints, resolvents };
 }
 
 export function checkFiles(dimacsText: string, lratText: string): Verdict {
@@ -107,59 +125,86 @@ export function checkFiles(dimacsText: string, lratText: string): Verdict {
   return check(formula, lratText);
 }
 
-export function check(formula: Clause[], lratText: string): Verdict {
-  const store = new Map<number, Clause>();
-  formula.forEach((clause, index) => store.set(index + 1, clause));
-  let highestId = formula.length;
-  const variableCount = Math.max(-1, ...formula.flat().map((literal) => literal.variable)) + 1;
-  if (formula.some((clause) => clause.length === 0)) return { accepted: true };
+/** The clauses that a certificate has built up so far. */
+class Store {
+  readonly clauses = new Map<number, Clause>();
+  private highestId: number;
+  /** One above the largest variable seen, also in steps that were not accepted. */
+  private variableCount: number;
 
-  const steps = parseLrat(lratText);
-  if ("malformedLine" in steps) return { accepted: false, reason: Rejection.Malformed, line: steps.malformedLine };
+  constructor(formula: Clause[]) {
+    formula.forEach((clause, index) => this.clauses.set(index + 1, clause));
+    this.highestId = formula.length;
+    this.variableCount = formula.flat().reduce((count, literal) => Math.max(count, literal.variable + 1), 0);
+  }
 
-  for (const [index, step] of steps.entries()) {
-    const reject = (reason: Rejection): Verdict => ({ accepted: false, reason, line: index + 1 });
-    if (step.kind === "delete") {
-      for (const id of step.ids) store.delete(id);
-      continue;
-    }
-    if (step.id <= highestId) return reject(Rejection.IdNotIncreasing);
-    if (step.id - (highestId + 1) > MAX_SKIPPED_IDS) return reject(Rejection.TooManySkippedIds);
-    highestId = step.id;
-
-    const values = new Map<number, boolean>();
-    const record = (variable: number, value: boolean): Rejection | undefined => {
-      if (variable >= variableCount) return Rejection.UnknownVariable;
-      values.set(variable, value);
+  /** Why unit propagation over the hints gives no conflict with the clause's negation; undefined when it gives one. */
+  private propagate(clause: Clause, hints: number[]): Rejection | undefined {
+    /** The sign of each variable's false literal. */
+    const falseSigns = new Map<number, boolean>();
+    const isFalse = (literal: Literal) => falseSigns.get(literal.variable) === literal.negated;
+    const makeFalse = (literal: Literal): Rejection | undefined => {
+      if (literal.variable - this.variableCount > MAX_SKIPPED_VARIABLES) return Rejection.TooManySkippedVariables;
+      this.variableCount = Math.max(this.variableCount, literal.variable + 1);
+      falseSigns.set(literal.variable, literal.negated);
       return undefined;
     };
-    for (const literal of step.clause) {
-      const unknown = record(literal.variable, literal.negated);
-      if (unknown) return reject(unknown);
+    for (const literal of clause) {
+      if (isFalse(opposite(literal))) return undefined;
+      const skipped = makeFalse(literal);
+      if (skipped) return skipped;
     }
-
-    let conflict = false;
-    for (const hint of step.hints) {
-      if (hint < 0) return reject(Rejection.NegativeHint);
-      const stored = store.get(hint);
-      if (!stored) return reject(Rejection.UnknownHint);
-      const open = stored.filter((literal) => values.get(literal.variable) !== literal.negated);
-      const distinct = open.filter(
-        (literal, position) =>
-          open.findIndex((other) => other.variable === literal.variable && other.negated === literal.negated) === position,
-      );
-      if (distinct.length === 0) {
-        conflict = true;
-        break;
-      }
-      if (distinct.length > 1) return reject(Rejection.HintNotUnit);
-      const unknown = record(distinct[0].variable, !distinct[0].negated);
-      if (unknown) return reject(unknown);
+    for (const hint of hints) {
+      const stored = this.clauses.get(hint);
+      if (!stored) return Rejection.UnknownHint;
+      const open = stored.filter((literal) => !isFalse(literal));
+      if (open.length === 0) return undefined;
+      if (open.some((literal) => !isSame(literal, open[0]))) return Rejection.HintNotUnit;
+      const skipped = makeFalse(opposite(open[0]));
+      if (skipped) return skipped;
     }
-    if (!conflict) return reject(Rejection.NoConflict);
+    return Rejection.NoConflict;
+  }
 
-    store.set(step.id, step.clause);
+  private resolve(step: Step & { kind: "add" }): Rejection | undefined {
+    if (step.clause.length === 0) return Rejection.NoConflict;
+    const pivot = opposite(step.clause[0]);
+    for (const [id, stored] of this.clauses) {
+      if (!stored.some((literal) => isSame(literal, pivot))) continue;
+      const resolvent = [...step.clause, ...stored.filter((literal) => !isSame(literal, pivot))];
+      const hints = [...step.hints, ...(step.resolvents.get(id) ?? [])];
+      if (this.propagate(resolvent, hints)) return Rejection.ResolventNotRefuted;
+    }
+    return undefined;
+  }
+
+  add(step: Step & { kind: "add" }): Rejection | undefined {
+    if (step.id <= this.highestId) return Rejection.IdNotIncreasing;
+    if (step.id - (this.highestId + 1) > MAX_SKIPPED_IDS) return Rejection.TooManySkippedIds;
+    let reason = this.propagate(step.clause, step.hints);
+    if (reason === Rejection.NoConflict) reason = this.resolve(step);
+    if (reason) return reason;
+    this.highestId = step.id;
+    this.clauses.set(step.id, step.clause);
+    return undefined;
+  }
+}
+
+export function check(formula: Clause[], lratText: string): Verdict {
+  if (formula.some((clause) => clause.length === 0)) return { accepted: true };
+  const store = new Store(formula);
+  const lines = linesOf(lratText);
+  for (const [index, line] of lines.entries()) {
+    const step = parseStep(line);
+    if (step === "nothing") continue;
+    if (step === undefined) return { accepted: false, reason: Rejection.Malformed, line: index + 1 };
+    if (step.kind === "delete") {
+      for (const id of step.ids) store.clauses.delete(id);
+      continue;
+    }
+    const reason = store.add(step);
+    if (reason) return { accepted: false, reason, line: index + 1 };
     if (step.clause.length === 0) return { accepted: true };
   }
-  return { accepted: false, reason: Rejection.NoEmptyClause, line: steps.length };
+  return { accepted: false, reason: Rejection.NoEmptyClause, line: lines.length };
 }

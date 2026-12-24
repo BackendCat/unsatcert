@@ -7,7 +7,7 @@
 #   UNSATCERT_WORKSPACE    a Bazel workspace that depends on this module, as in tests/mutants/proved.sh
 #   BUILD_COMMAND          replaces `bazel` in that workspace
 #   UNSATCERT_PROGRAM      the compiled program
-#   UNSATCERT_CORPUS_DIR   where tests/certificates/regenerate.sh built CaDiCaL and lrat-check (default .cache/corpus)
+#   UNSATCERT_CORPUS_DIR   where tests/certificates/regenerate.sh built CaDiCaL and lrat-trim (default .cache/corpus)
 #
 # Exit status: 0 everything passed; 1 something failed; 3 nothing failed, but a step was skipped (0 with --allow-skips).
 set -uo pipefail
@@ -74,9 +74,9 @@ if [ -n "${UNSATCERT_PROGRAM:-}" ]; then
 else skip "$name" "UNSATCERT_PROGRAM is not set"; fi
 
 name="differential run on the solver's certificates"
-if [ -x "${UNSATCERT_CORPUS_DIR:-$root/.cache/corpus}/dt/lrat-check" ]; then
+if [ -x "${UNSATCERT_CORPUS_DIR:-$root/.cache/corpus}/lrat-trim/lrat-trim" ]; then
   step "$name" differential
-else skip "$name" "no lrat-check; tests/certificates/regenerate.sh builds it"; fi
+else skip "$name" "no lrat-trim; tests/certificates/regenerate.sh builds it"; fi
 
 echo
 echo "steps passed: $passed, failed: $failed, skipped in whole or in part: $skipped"

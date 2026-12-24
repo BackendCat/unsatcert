@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { test } from "node:test";
+import { toBinary } from "../certificates/binary.mts";
 import { programPath, runProgram } from "../program/program.mts";
 import { checkFiles } from "./model.mts";
 
@@ -16,5 +17,9 @@ for (const name of cases) {
   });
   test(`compiled program: ${name}`, { skip: programPath === undefined }, () => {
     assert.equal(runProgram(programPath!, read("cnf"), read("lrat")), read("expect").trim());
+  });
+  const binary = toBinary(read("lrat"));
+  test(`compiled program, binary certificate: ${name}`, { skip: programPath === undefined || binary === undefined }, () => {
+    assert.equal(runProgram(programPath!, read("cnf"), binary!), read("expect").trim());
   });
 }

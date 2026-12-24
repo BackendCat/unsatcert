@@ -1,22 +1,22 @@
 // Usage: tsx differential.mts [DIRECTORY...]   (default: solver/)
 // Checks every FILE.cnf with FILE.lrat, and changed copies of both, on the reference model.
-// - Whatever the model accepts, a solver's own certificate or a changed copy, drat-trim's lrat-check must accept.
-// - Whatever the model or the program accepts, CaDiCaL must find unsatisfiable. lrat-check alone is too weak a judge: it
-//   accepts some wrong certificates of satisfiable formulas.
-// - With UNSATCERT_PROGRAM set, the compiled program must give the model's verdict on every file.
-// Tools come from UNSATCERT_CORPUS_DIR (default ../../.cache/corpus): dt/lrat-check and cadical/build/cadical.
+// - Whatever the model accepts, a solver's own certificate or a changed copy, lrat-trim must accept.
+// - Whatever the model or the program accepts, CaDiCaL must find unsatisfiable.
+// - With UNSATCERT_PROGRAM set, the compiled program must give the model's verdict on every file, as text and as binary.
+// Tools come from UNSATCERT_CORPUS_DIR (default ../../.cache/corpus): lrat-trim/lrat-trim and cadical/build/cadical.
 // Exit status: 0 passed, 1 failed, 3 passed but CaDiCaL or the program was not there to ask.
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { checkFiles, parseClauses } from "../model/model.mts";
+import { toBinary } from "./binary.mts";
 import { programPath, runProgram } from "../program/program.mts";
 import { seeded } from "./seeded.mts";
 
 const here = new URL(".", import.meta.url).pathname;
 const corpus = process.env.UNSATCERT_CORPUS_DIR ?? join(here, "../../.cache/corpus");
-const lratCheck = join(corpus, "dt/lrat-check");
+const lratTrim = join(corpus, "lrat-trim/lrat-trim");
 const cadical = join(corpus, "cadical/build/cadical");
 const hasCadical = existsSync(cadical);
 const scratch = mkdtempSync(join(tmpdir(), "unsatcert-diff-"));
@@ -28,6 +28,8 @@ interface Mutant {
   lrat: string;
   /** The formula lost a clause's content, so it may be satisfiable. */
   isWeakened?: boolean;
+  /** lrat-trim may refuse what the model accepts. */
+  isOnlyOurs?: boolean;
 }
 
 function run(tool: string, args: string[]): number {
@@ -37,7 +39,7 @@ function run(tool: string, args: string[]): number {
 function referenceAccepts(cnf: string, lrat: string): boolean {
   writeFileSync(join(scratch, "f.cnf"), cnf);
   writeFileSync(join(scratch, "f.lrat"), lrat);
-  return run(lratCheck, [join(scratch, "f.cnf"), join(scratch, "f.lrat")]) === 0;
+  return run(lratTrim, ["-q", join(scratch, "f.cnf"), join(scratch, "f.lrat")]) === 20;
 }
 
 type Answer = "satisfiable" | "unsatisfiable" | "none";
@@ -53,15 +55,18 @@ function mutants(cnf: string, lrat: string): Mutant[] {
   const pick = (count: number) => Math.floor(random() * count);
   const lines = lrat.split("\n").filter((line) => line.trim() !== "");
   const addLines = lines.map((line, index) => ({ line, index })).filter(({ line }) => !line.includes(" d "));
-  const edit = (change: (tokens: string[]) => string[] | undefined) => {
-    const target = addLines[pick(addLines.length)];
+  const ratLines = addLines.filter(({ line }) => / 0 (.* )?-/.test(line));
+  const edit = (change: (tokens: string[]) => string[] | undefined, pool = addLines) => {
+    if (pool.length === 0) return undefined;
+    const target = pool[pick(pool.length)];
     const changed = change(target.line.trim().split(/\s+/));
     if (!changed) return undefined;
     return lines.map((line, index) => (index === target.index ? changed.join(" ") : line)).join("\n") + "\n";
   };
   const hintsStart = (tokens: string[]) => tokens.indexOf("0") + 1;
   const found: Mutant[] = [];
-  const add = (label: string, changedLrat: string | undefined) => changedLrat && found.push({ label, cnf, lrat: changedLrat });
+  const add = (label: string, changedLrat: string | undefined, traits: Partial<Mutant> = {}) =>
+    changedLrat && found.push({ label, cnf, lrat: changedLrat, ...traits });
 
   for (let round = 0; round < 6; round++) {
     add("drop a hint", edit((tokens) => {
@@ -86,6 +91,17 @@ function mutants(cnf: string, lrat: string): Mutant[] {
       const position = 1 + pick(end - 1);
       return tokens.map((token, index) => (index === position ? String(-Number(token)) : token));
     }));
+    add("resolve on another literal", edit((tokens) => {
+      const [id, pivot, ...others] = tokens;
+      return others[0] === "0" ? undefined : [id, others[0], pivot, ...others.slice(1)];
+    }, ratLines));
+    // The rule here needs no mention of a resolvent that is refuted without more hints. lrat-trim wants each one named.
+    add("drop a resolvent's clause id", edit((tokens) => {
+      const start = hintsStart(tokens);
+      const groups = tokens.flatMap((token, position) => (position >= start && token.startsWith("-") ? [position] : []));
+      const victim = groups[pick(groups.length)];
+      return tokens.filter((_, position) => position !== victim);
+    }, ratLines), { isOnlyOurs: true });
   }
   add("repeat an id", lines.length > 1 ? [lines[0], lines[0], ...lines.slice(1)].join("\n") + "\n" : undefined);
   add("truncate", lines.slice(0, Math.max(0, lines.length - 1)).join("\n") + "\n");
@@ -102,7 +118,7 @@ function mutants(cnf: string, lrat: string): Mutant[] {
   return found;
 }
 
-const tally = { files: 0, rejected: 0, accepted: 0, agreedByLratCheck: 0, originalsAgreed: 0, foundUnsatisfiable: 0, satisfiableAndRejected: 0 };
+const tally = { files: 0, rejected: 0, accepted: 0, agreedByLratTrim: 0, originalsAgreed: 0, foundUnsatisfiable: 0, satisfiableAndRejected: 0 };
 let failures = 0;
 
 function fail(label: string, message: string) {
@@ -114,10 +130,13 @@ function fail(label: string, message: string) {
 function verdictOf(label: string, cnf: string, lrat: string) {
   tally.files++;
   const verdict = checkFiles(cnf, lrat);
-  const programAnswer = programPath === undefined ? undefined : runProgram(programPath, cnf, lrat);
-  const isProgramAccepting = programAnswer === "accepted";
-  if (programAnswer !== undefined && (programAnswer.startsWith("unexpected") || isProgramAccepting !== verdict.accepted)) {
-    fail(label, `model ${verdict.accepted ? "accepts" : `rejects: ${verdict.reason}`}, program ${programAnswer}`);
+  const modelAnswer = verdict.accepted ? "accepted" : `rejected: ${verdict.reason}`;
+  let isProgramAccepting = false;
+  for (const [form, certificate] of [["text", lrat], ["binary", toBinary(lrat)]] as const) {
+    if (programPath === undefined || certificate === undefined) continue;
+    const programAnswer = runProgram(programPath, cnf, certificate);
+    isProgramAccepting ||= programAnswer === "accepted";
+    if (programAnswer !== modelAnswer) fail(`${label}, ${form}`, `model ${modelAnswer}, program ${programAnswer}`);
   }
   if (hasCadical && (verdict.accepted || isProgramAccepting)) {
     const answer = askCadical(cnf);
@@ -135,7 +154,7 @@ for (const directory of directories) {
     const lrat = readFileSync(join(directory, file), "utf8");
     const original = verdictOf(name, cnf, lrat);
     if (original.accepted && referenceAccepts(cnf, lrat)) tally.originalsAgreed++;
-    else if (original.accepted) fail(name, "model accepts, lrat-check does not");
+    else if (original.accepted) fail(name, "model accepts, lrat-trim does not");
     else fail(name, `the solver's own certificate is rejected: ${original.reason}`);
 
     for (const mutant of mutants(cnf, lrat)) {
@@ -143,8 +162,8 @@ for (const directory of directories) {
       const verdict = verdictOf(label, mutant.cnf, mutant.lrat);
       if (verdict.accepted) {
         tally.accepted++;
-        if (referenceAccepts(mutant.cnf, mutant.lrat)) tally.agreedByLratCheck++;
-        else fail(label, "model accepts, lrat-check does not");
+        if (referenceAccepts(mutant.cnf, mutant.lrat)) tally.agreedByLratTrim++;
+        else if (!mutant.isOnlyOurs) fail(label, "model accepts, lrat-trim does not");
       } else {
         tally.rejected++;
         if (hasCadical && mutant.isWeakened && askCadical(mutant.cnf) === "satisfiable") tally.satisfiableAndRejected++;
@@ -154,8 +173,8 @@ for (const directory of directories) {
 }
 
 console.log(`files: ${tally.files}; corrupted copies rejected by the model: ${tally.rejected}`);
-console.log(`solver's own certificates accepted by the model and by lrat-check: ${tally.originalsAgreed}`);
-console.log(`corrupted copies accepted by the model: ${tally.accepted}, by lrat-check too: ${tally.agreedByLratCheck}`);
+console.log(`solver's own certificates accepted by the model and by lrat-trim: ${tally.originalsAgreed}`);
+console.log(`corrupted copies accepted by the model: ${tally.accepted}, by lrat-trim too: ${tally.agreedByLratTrim}`);
 if (hasCadical) {
   console.log(`accepted files that CaDiCaL finds unsatisfiable: ${tally.foundUnsatisfiable}`);
   console.log(`weakened formulas that CaDiCaL finds satisfiable, all rejected: ${tally.satisfiableAndRejected}`);
