@@ -255,6 +255,14 @@ fn a_rejection_prints_its_name()
 }
 
 #[test]
+fn a_rejection_prints_its_reason()
+    panics_only_if { ⊤ }
+{
+    assert!(format!("{}", Rejection::NoConflict) == "the hints end without a conflict");
+    assert!(format!("{}", Rejection::IdNotIncreasing) == "a clause id does not increase");
+}
+
+#[test]
 fn a_step_can_be_copied_compared_and_printed()
     panics_only_if { ⊤ }
 {

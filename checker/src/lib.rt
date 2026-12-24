@@ -6,6 +6,7 @@
 ghost { from native.List use set };
 
 use std::cell::Seen;
+use std::fmt::{self, Display, Formatter};
 use std::marker::Model;
 
 /// Ids that one step may skip. Each skipped id takes a slot.
@@ -19,14 +20,34 @@ pub struct Literal {
 
 pub type Clause = Vec<Literal>;
 
+/// Why `Checker::add` did not accept a step. It says only that this step was not accepted, not that the formula is satisfiable.
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub enum Rejection {
+    /// The id is not above every id used before.
     IdNotIncreasing,
+    /// The id is more than 2^24 above the next one.
     TooManySkippedIds,
+    /// The clause names a variable that the formula does not have.
     UnknownVariable,
+    /// A hint is the id of no stored clause: never added, removed, or not yet added.
     UnknownHint,
+    /// A hinted clause has two or more literals that are not false at that point, so it forces nothing.
     HintNotUnit,
+    /// The hints ran out, and no hinted clause had all its literals false.
     NoConflict,
+}
+
+impl Display for Rejection {
+    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            Rejection::IdNotIncreasing => "a clause id does not increase",
+            Rejection::TooManySkippedIds => "a step skips too many ids",
+            Rejection::UnknownVariable => "a clause names a variable that the formula lacks",
+            Rejection::UnknownHint => "a hint names no stored clause",
+            Rejection::HintNotUnit => "a hint clause is not unit",
+            Rejection::NoConflict => "the hints end without a conflict",
+        })
+    }
 }
 
 /// Replays a certificate against one formula. A contract sees a checker as that formula.
