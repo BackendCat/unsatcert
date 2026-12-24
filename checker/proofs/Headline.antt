@@ -1,5 +1,5 @@
 -- What the clauses of `Checker` give together, over any number of calls in any order. For one certificate read from the start,
--- `check` in `src/lib.rt` says it of the code itself.
+-- `replay` in `src/lib.rt` says it of the code itself.
 
 from Prim.Native.Nat use suc, zero, ℕ
 from std.Bool use Bool, true

@@ -1,4 +1,4 @@
--- What the checker's theorem says. Read this file down to `Unsatisfiable`, and in `src/lib.rt` the clause of `check`, or
+-- What the checker's theorem says. Read this file down to `Unsatisfiable`, and in `src/lib.rt` the clause of `replay`, or
 -- those of `new`, `add`, `remove` and `is_refuted`. The rest of this file is what the proofs are made of.
 from Prim.Native.Nat use ℕ, ◌<◌
 from native.Bool use eqb

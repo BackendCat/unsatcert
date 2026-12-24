@@ -153,26 +153,59 @@ pub enum Step {
     Remove(usize),
 }
 
+/// Why `replay` did not accept a certificate.
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+pub enum Failure {
+    /// The step at this position in the certificate, counting from 0, was not accepted.
+    Rejected { step: usize, reason: Rejection },
+    /// Every step was accepted, and none derived the empty clause.
+    NoEmptyClause,
+}
+
+impl Display for Failure {
+    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
+        match self {
+            Failure::Rejected { step, reason } => write!(f, "step {step}: {reason}"),
+            Failure::NoEmptyClause => f.write_str("the certificate ends without the empty clause"),
+        }
+    }
+}
+
 /// Replays a certificate in order, until the empty clause is derived or a step is not accepted. Later steps are not looked at.
-/// Whatever the steps are, `true` is a proof that the formula has no satisfying assignment.
-pub fn check(formula: Vec<Clause>, steps: Vec<Step>) -> bool
-    ensures { result ≡ true → specs.Unsatisfiable formula }
+/// Whatever the steps are, `Ok` is a proof that the formula has no satisfying assignment. An `Err` says why this certificate
+/// was not accepted, not that the formula is satisfiable.
+pub fn replay(formula: Vec<Clause>, steps: Vec<Step>) -> Result<(), Failure>
+    ensures { result ≡ Ok tt → specs.Unsatisfiable formula }
 {
     let mut checker = Checker::new(formula);
+    let mut position: usize = 0;
     for step in steps {
         if checker.is_refuted() {
-            return true;
+            return Ok(());
         }
         match step {
             Step::Add { id, clause, hints } => {
-                if checker.add(id, clause, &hints).is_err() {
-                    return false;
+                if let Err(reason) = checker.add(id, clause, &hints) {
+                    return Err(Failure::Rejected { step: position, reason });
                 }
             }
             Step::Remove(id) => checker.remove(id),
         }
+        // A vector cannot hold 2^64 steps, so this never saturates; it only spares the proof of that.
+        position = position.saturating_add(1);
     }
-    checker.is_refuted()
+    if checker.is_refuted() {
+        Ok(())
+    } else {
+        Err(Failure::NoEmptyClause)
+    }
+}
+
+/// `replay`, without the reason. Whatever the steps are, `true` is a proof that the formula has no satisfying assignment.
+pub fn check(formula: Vec<Clause>, steps: Vec<Step>) -> bool
+    ensures { result ≡ true → specs.Unsatisfiable formula }
+{
+    replay(formula, steps).is_ok()
 }
 
 enum Scan {

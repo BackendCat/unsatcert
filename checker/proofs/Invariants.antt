@@ -2,7 +2,7 @@ from RattleGenerated.Prelude use ThisTarget
 mod invariants ⦃this_target : ThisTarget⦄ where
 
 from Rattle.unsatcert.crate.given use
-  check-given, follows-given, impl-Checker-add-given, impl-Checker-new-given, scan-given
+  replay-given, follows-given, impl-Checker-add-given, impl-Checker-new-given, scan-given
 from Rattle.unsatcert.specs use
   AllEntailed, AllFalse, AllFalseBut, Assignment, Entails, Forced, Formula, Older, clause_holds, formula_holds,
   values_of
@@ -57,7 +57,7 @@ impl-Checker-add = record {
 }
 
 -- Contracts see a checker as the formula given to `new`, whatever calls came in between.
-abbrev pub check {𝓁} : check-given {𝓁, _}
-check = record {
+abbrev pub replay {𝓁} : replay-given {𝓁, _}
+replay = record {
   loop-step = λ now. now.checker ≡ now.args.formula;
 }

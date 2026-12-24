@@ -267,6 +267,43 @@ fn check_refuses_a_step_that_does_not_follow()
 }
 
 #[test]
+fn replay_accepts_a_whole_certificate()
+    panics_only_if { ⊤ }
+{
+    assert!(replay(four_binary_clauses(), refutation()) == Ok(()));
+}
+
+#[test]
+fn replay_names_the_step_that_was_not_accepted()
+    panics_only_if { ⊤ }
+{
+    let steps = vec![
+        Step::Add { id: 5, clause: vec![pos(2)], hints: vec![1, 2] },
+        Step::Remove(1),
+        Step::Add { id: 6, clause: vec![neg(2)], hints: vec![3] },
+    ];
+    assert!(replay(four_binary_clauses(), steps) == Err(Failure::Rejected { step: 2, reason: Rejection::NoConflict }));
+}
+
+#[test]
+fn replay_names_a_certificate_that_ends_early()
+    panics_only_if { ⊤ }
+{
+    let mut steps = refutation();
+    steps.pop();
+    assert!(replay(four_binary_clauses(), steps) == Err(Failure::NoEmptyClause));
+    assert!(replay(four_binary_clauses(), vec![]) == Err(Failure::NoEmptyClause));
+}
+
+#[test]
+fn a_failure_prints_its_step_and_reason()
+    panics_only_if { ⊤ }
+{
+    assert!(format!("{}", Failure::Rejected { step: 2, reason: Rejection::NoConflict }) == "step 2: the hints end without a conflict");
+    assert!(format!("{}", Failure::NoEmptyClause) == "the certificate ends without the empty clause");
+}
+
+#[test]
 fn a_rejection_prints_its_name()
     panics_only_if { ⊤ }
 {
