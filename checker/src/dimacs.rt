@@ -1,7 +1,7 @@
 //! Reads a formula in DIMACS text, byte after byte. `specs/Dimacs.antt` says what such a text describes.
 
 ghost {
-    from Rattle.unsatcert.specs.Dimacs use Dimacs, ends, literal, number, symbol };
+    from Rattle.unsatcert.specs.Dimacs use Dimacs, ends, has_stray_return, literal, number, symbol };
 ghost {
     from Rattle.unsatcert.specs.Reading use end_line, finish, header, on_telling_word, on_word, without_return
 };
@@ -12,6 +12,8 @@ use std::fmt::{self, Display, Formatter};
 /// Why `read_dimacs` did not accept a text.
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub enum NotDimacs {
+    /// A carriage return without a line feed behind it, which only some programs take for a line end.
+    StrayReturn,
     /// The first line that is neither blank nor a comment is not `p cnf VARIABLES CLAUSES`, or there is none.
     NoHeader,
     /// A count in the header is above 2147483647, the largest number that solvers give a variable.
@@ -31,6 +33,7 @@ pub enum NotDimacs {
 impl Display for NotDimacs {
     fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
         f.write_str(match self {
+            NotDimacs::StrayReturn => "a carriage return without a line feed behind it",
             NotDimacs::NoHeader => "the first line that is not a comment must read `p cnf VARIABLES CLAUSES`",
             NotDimacs::CountTooLarge => "a count in the header is above 2147483647",
             NotDimacs::WrongClauseCount => "the header gives another number of clauses",
@@ -71,6 +74,9 @@ struct Reader {
 pub fn read_dimacs(bytes: &[u8]) -> Result<Formula, NotDimacs>
     ensures { (formula : specs.Formula) → result ≡ Ok formula → Dimacs bytes.now formula }
 {
+    if has_stray_return(bytes) {
+        return Err(NotDimacs::StrayReturn);
+    }
     let mut reader = Reader { kind: Kind::Unseen, phase: Phase::Heading(Vec::new()), clause: Vec::new(), formula: Vec::new() };
     let mut start = 0;
     let mut index = 0;
@@ -89,6 +95,20 @@ pub fn read_dimacs(bytes: &[u8]) -> Result<Formula, NotDimacs>
     on_word(&mut reader, &bytes[start..index])?;
     end_line(&mut reader)?;
     finish(reader)
+}
+
+/// Also in a comment, where the rest of the reader would not see it.
+fn has_stray_return(bytes: &[u8]) -> bool
+    ensures { result ≡ has_stray_return bytes.now }
+{
+    let mut is_after_return = false;
+    for &byte in bytes {
+        if is_after_return && byte != b'\n' {
+            return true;
+        }
+        is_after_return = byte == b'\r';
+    }
+    is_after_return
 }
 
 /// A carriage return belongs to the line end only right before a line feed.
@@ -128,6 +148,9 @@ fn on_telling_word(reader: &mut Reader, word: &[u8]) -> Result<(), NotDimacs>
 {
     let variables = match &mut reader.phase {
         Phase::Heading(line) => {
+            if line.len() == 4 {
+                return Err(NotDimacs::NoHeader);
+            }
             line.push(word.to_vec());
             return Ok(());
         }

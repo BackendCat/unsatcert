@@ -3,7 +3,7 @@ mod invariants ⦃this_target : ThisTarget⦄ where
 
 from Rattle.core.specs.Sequences.Slice use between
 from Rattle.unsatcert.crate.given use
-  dimacs-read_dimacs-given, dimacs-read_number-given, lrat-binary_number-given, lrat-count_blanks-given,
+  dimacs-has_stray_return-given, dimacs-read_dimacs-given, dimacs-read_number-given, lrat-binary_number-given, lrat-count_blanks-given,
   lrat-impl-StepReader-a-added-given, lrat-impl-StepReader-a-next-given, lrat-impl-StepReader-a-read_hints-given,
   lrat-impl-StepReader-a-text_heading-given, lrat-line_length-given, lrat-read_lrat-given, lrat-text_number-given,
   add_marks-given, follows-given, has-given, impl-Checker-new-given, replay-given, reserve-given, resolvent-given,
@@ -11,11 +11,11 @@ from Rattle.unsatcert.crate.given use
 from Rattle.unsatcert.specs use
   AllEntailed, AllFalse, AllFalseBut, Assignment, Clause, Entails, Followed, Forced, Formula, Older, Within, clause_holds,
   formula_holds, has as has_literal, negation, values_of, without
-from Rattle.unsatcert.specs.Dimacs use Dimacs, digits
+from Rattle.unsatcert.specs.Dimacs use Dimacs, digits, has_stray_return, starts_with_newline
 from Rattle.unsatcert.specs.Reading use read, start
 from Rattle.unsatcert.types use Literal
 from native.List use get_elem?
-from RattleGenerated.Prelude use None, Some, [], drop, false, length, true, ⊤, ℕ, ◌*◌, ◌+◌, ◌++◌, ◌-◌, ◌<◌, ◌^◌, ◌≡◌, ◌≤◌
+from RattleGenerated.Prelude use not, ◌&&◌, ◌||◌, None, Some, [], drop, false, length, true, ⊤, ℕ, ◌*◌, ◌+◌, ◌++◌, ◌-◌, ◌<◌, ◌^◌, ◌≡◌, ◌≤◌
 
 -- An assignment that satisfies the formula satisfies the clauses that are left, so each of them is entailed.
 abbrev pub impl-Checker-new {𝓁} : impl-Checker-new-given {𝓁, _}
@@ -165,6 +165,13 @@ dimacs-read_dimacs = record {
     (now.start ≤ now.index) × (now.index ≤ length bytes)
     × (read now.reader (between bytes now.start now.index) (drop now.index bytes) ≡ read start [] bytes);
   loop-index-measure = λ now. length now.bytes - now.index;
+}
+
+abbrev pub dimacs-has_stray_return {𝓁} : dimacs-has_stray_return-given {𝓁, _}
+dimacs-has_stray_return = record {
+  loop-byte = λ now.
+    has_stray_return now.bytes.now
+    ≡ ((now.is_after_return && not (starts_with_newline now.byte-iterator)) || has_stray_return now.byte-iterator);
 }
 
 abbrev pub dimacs-read_number {𝓁} : dimacs-read_number-given {𝓁, _}

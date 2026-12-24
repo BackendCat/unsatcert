@@ -412,6 +412,8 @@ fn says_why_a_text_is_not_dimacs()
     assert!(read_dimacs(b"") == Err(NotDimacs::NoHeader));
     assert!(read_dimacs(b"1 0\n") == Err(NotDimacs::NoHeader));
     assert!(read_dimacs(b"p cnf 1 1 1\n1 0\n") == Err(NotDimacs::NoHeader));
+    assert!(read_dimacs(b"p cnf 2 2\n1 0\nc note\r2\n-1 0\n") == Err(NotDimacs::StrayReturn));
+    assert!(read_dimacs(b"p cnf 0 0\n\r") == Err(NotDimacs::StrayReturn));
     assert!(read_dimacs(b"p cnf 2147483648 1\n1 0\n") == Err(NotDimacs::CountTooLarge));
     assert!(read_dimacs(b"p cnf 1 2\n1 0\n") == Err(NotDimacs::WrongClauseCount));
     assert!(read_dimacs(b"p cnf 1 1\n2 0\n") == Err(NotDimacs::VariableAboveHeader));

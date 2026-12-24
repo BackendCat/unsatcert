@@ -1,10 +1,11 @@
 -- The description of a file names one formula at most, and the claim of `verify`.
 from Prim.Native.Nat use suc
+from std.Bool use false
 from std.List use List, [], map, ◌++◌, ◌∷◌
 from std.Option use some
 from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
 from Rattle.unsatcert.specs use Clause, Formula, Unsatisfiable
-from Rattle.unsatcert.specs.Dimacs use Dimacs, Line, Symbol, Text, UnsatisfiableText, clause_symbols, joined, symbol, symbols
+from Rattle.unsatcert.specs.Dimacs use Dimacs, Line, Symbol, Text, UnsatisfiableText, clause_symbols, has_stray_return, joined, symbol, symbols
 from Rattle.unsatcert.specs.Reading use read, start
 from Rattle.unsatcert.crate.proofs.Describing use read_describes
 
@@ -48,8 +49,9 @@ describes_one text f g one two =
   one_formula f g (somes (symbols f) (symbols g) (sym one.clauses ∙ ap (λ b. map symbol (joined b)) body ∙ two.clauses))
 
 -- What `verify` promises, from what the reader and `replay` promise. The certificate does not occur in it.
-pub verified : (text : Text) (formula : Formula) → read start [] text ≡ some formula → Unsatisfiable formula → UnsatisfiableText text
-verified text formula is_read refuted = (formula, read_describes text formula is_read, refuted)
+pub verified : (text : Text) (formula : Formula) → has_stray_return text ≡ false → read start [] text ≡ some formula →
+  Unsatisfiable formula → UnsatisfiableText text
+verified text formula no_stray is_read refuted = (formula, read_describes text formula no_stray is_read, refuted)
 
 -- So it holds of every formula that the file can be taken to describe.
 pub verified_any : (text : Text) (formula : Formula) → UnsatisfiableText text → Dimacs text formula → Unsatisfiable formula

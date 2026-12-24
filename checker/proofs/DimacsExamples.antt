@@ -1,8 +1,8 @@
 -- The description accepts the files that it should, and says what they say.
-from std.Bool use false, true
+from std.Bool use false, false≢true, true
 from std.List use [], ◌++◌, ◌∷◌
 from std.Option use none, some
-from std.Path use refl, ◌≡◌
+from std.Path use refl, sym, ◌≡◌
 from Rattle.unsatcert.specs use Formula
 from Rattle.unsatcert.specs.Dimacs use Dimacs, Text, symbol
 from Rattle.unsatcert.specs.Reading use read, start
@@ -24,6 +24,7 @@ sample_is_dimacs = record {
   variables_word = [ 51 ];
   clauses_word = [ 50 ];
   body = [ [ [ 49 ], [ 45, 51 ], [ 48 ] ], [ [ 50 ], [ 51 ] ], [ [ 45, 49 ], [ 48 ] ] ];
+  no_stray_return = refl;
   layout = refl;
   variable_count = refl;
   clause_count = refl;
@@ -35,7 +36,13 @@ sample_is_dimacs = record {
 pub glued : (symbol [ 49, 45, 50 ] ≡ none) × (symbol [ 49, 13 ] ≡ none) × (symbol [ 43, 49 ] ≡ none) × (symbol [ 45 ] ≡ none)
 glued = (refl, refl, refl, refl)
 
--- The reader reads the sample as the description does, and refuses what the description does not cover.
+-- "p cnf 2 2\n1 0\nc a\r2\n-1 0\n": the comment has a 13 of its own, so this is no DIMACS file, whatever the formula. A program
+-- that ends a line at 13 would read the 2 as a literal.
+pub return_in_comment : (formula : Formula) →
+  ¬ (Dimacs [ 112, 32, 99, 110, 102, 32, 50, 32, 50, 10, 49, 32, 48, 10, 99, 32, 97, 13, 50, 10, 45, 49, 32, 48, 10 ] formula)
+return_in_comment formula file = false≢true (sym file.no_stray_return)
+
+-- The reader reads the sample as the description does, and refuses the texts below.
 pub sample_is_read : read start [] sample ≡ some sample_formula
 sample_is_read = refl
 

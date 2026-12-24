@@ -7,7 +7,8 @@
 --   2 3
 --   -1 0
 --
--- Lines end with byte 10, or with 13 and 10. Words are separated by spaces and tabs. Blank lines and comments say nothing.
+-- Lines end with byte 10, or with 13 and 10. A 13 without a 10 behind it stands nowhere, not even in a comment: some
+-- programs end a line there and others do not. Words are separated by spaces and tabs. Blank lines and comments say nothing.
 -- The first other line is `p cnf VARIABLES CLAUSES`. The words after that line are the clauses one after another: the
 -- literals of a clause, as signed decimal numbers, and then a 0. Line ends inside or between clauses mean nothing.
 -- CLAUSES is the number of clauses, and no variable is above VARIABLES.
@@ -61,6 +62,11 @@ starts_with_newline (byte ∷ _) = is_newline byte
 abbrev pub unix : Text → Text
 unix [] = []
 unix (byte ∷ rest) = cond (eqb byte 13 && starts_with_newline rest) (unix rest) (byte ∷ unix rest)
+
+-- Some 13 has no 10 right behind it.
+abbrev pub has_stray_return : Text → Bool
+has_stray_return [] = false
+has_stray_return (byte ∷ rest) = (eqb byte 13 && not (starts_with_newline rest)) || has_stray_return rest
 
 abbrev pub is_word : Word → Bool
 is_word [] = false
@@ -127,6 +133,7 @@ pub record Dimacs (text : Text) (formula : Formula) : Type 0 where
   pub variables_word : Word
   pub clauses_word : Word
   pub body : List Line
+  pub no_stray_return : has_stray_return text ≡ false
   pub layout : content text ≡ [ p_word, cnf_word, variables_word, clauses_word ] ∷ body
   pub variable_count : number variables_word ≡ some variables
   pub clause_count : number clauses_word ≡ some (length formula)

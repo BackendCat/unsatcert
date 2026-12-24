@@ -9,8 +9,8 @@ from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
 from Rattle.unsatcert.crate.proofs.Bytes use on_lines, on_words, read_is_lines
 from Rattle.unsatcert.specs use Clause, Formula
 from Rattle.unsatcert.specs.Dimacs use
-  Dimacs, Line, Symbol, Text, Word, clause_symbols, clause_within, cnf_word, ends, is_blank, is_content, is_newline, is_word,
-  joined, keep, literal, number, p_word, split, symbol, symbols, unix, within, words
+  Dimacs, Line, Symbol, Text, Word, clause_symbols, clause_within, cnf_word, ends, has_stray_return, is_blank, is_content, is_newline,
+  is_word, joined, keep, literal, number, p_word, split, symbol, symbols, unix, within, words
 from Rattle.unsatcert.specs.Reading use
   and_then, end_line, finish, header, on_first_word, on_symbol, read, same_text, start
 from Rattle.unsatcert.types use Literal, dimacs-Kind as Kind, dimacs-Phase as Phase, dimacs-Reader as State
@@ -323,14 +323,16 @@ file_lines (line ∷ rest) result proper found = go (is_content line) refl (λ f
       }
 
 -- THE READER'S THEOREM.
-pub read_describes : (text : Text) (formula : Formula) → read start [] text ≡ some formula → Dimacs text formula
-read_describes text formula accepted =
+pub read_describes : (text : Text) (formula : Formula) → has_stray_return text ≡ false → read start [] text ≡ some formula →
+  Dimacs text formula
+read_describes text formula no_stray accepted =
   let file = file_lines (map words (split is_newline (unix text))) formula (words_proper _) (sym (read_is_lines text) ∙ accepted) in
   record {
     variables = file.variables;
     variables_word = file.variables_word;
     clauses_word = file.clauses_word;
     body = file.body;
+    no_stray_return = no_stray;
     layout = file.layout;
     variable_count = file.variable_count;
     clause_count = file.clause_count;

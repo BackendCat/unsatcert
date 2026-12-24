@@ -72,8 +72,9 @@ export function parseClauses(lines: string[]): Clause[] | undefined {
   return current.length === 0 ? clauses : undefined;
 }
 
-/** The formula of a DIMACS file, or undefined unless the first line that is not a comment is `p cnf V C` and agrees with the body. */
+/** The formula of a DIMACS file. Undefined if a CR has no LF behind it, or unless the first line that is not a comment is `p cnf V C` and agrees with the body. */
 export function parseDimacs(text: string): Clause[] | undefined {
+  if (/\r(?!\n)/.test(text)) return undefined;
   const lines = linesOf(text);
   const headerIndex = lines.findIndex((line) => !isBlankOrComment(wordsOf(line)));
   if (headerIndex === -1) return undefined;
