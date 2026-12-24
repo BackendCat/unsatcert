@@ -1,10 +1,10 @@
 # resolvents_follow starts behind the clause with the id 1.
 --- a/checker/src/lib.rt
 +++ b/checker/src/lib.rt
-@@ -471,7 +471,7 @@
-     }
+@@ -538,7 +538,7 @@
      let pivot = candidate[0];
      let opposite = Literal { variable: pivot.variable, negated: !pivot.negated };
+     let wide = widened(slots, marks, step, candidate, hints);
 -    let mut id = 0;
 +    let mut id = 2;
      'scan: while id < slots.len() {

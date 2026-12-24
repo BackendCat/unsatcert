@@ -13,6 +13,7 @@ mutants=(
   "marks-ignore-stamp|specs/Lib.antt|cond (eqb mark.0 stamp) (some mark.1) none|some mark.1|Stamps.antt"
   "join-without-the-clause|specs/Lib.antt|Satisfies d slots × (clause_holds d clause ≡ true)|Satisfies d slots × (true ≡ true)|Kept.antt"
   "comments-are-content|specs/Dimacs.antt|not (eqb first 99)|true|DimacsExamples.antt"
+  "stray-returns-allowed|specs/Dimacs.antt|not (starts_with_newline rest)|false|DimacsExamples.antt"
   "minus-means-nothing|specs/Dimacs.antt|(signed true (number rest))|(signed false (number rest))|DimacsExamples.antt"
 )
 

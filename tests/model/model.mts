@@ -2,19 +2,10 @@
 // about lines: a step may span some there, with comments between, and must stand on one line here.
 // It is written for clarity, not speed, and shares no structure with the checker (maps, not a stamped table).
 
-export const Rejection = {
-  IdNotIncreasing: "IdNotIncreasing",
-  TooManySkippedIds: "TooManySkippedIds",
-  TooManySkippedVariables: "TooManySkippedVariables",
-  UnknownHint: "UnknownHint",
-  HintNotUnit: "HintNotUnit",
-  NoConflict: "NoConflict",
-  ResolventNotRefuted: "ResolventNotRefuted",
-  Malformed: "Malformed",
-  BadDimacs: "BadDimacs",
-  NoEmptyClause: "NoEmptyClause",
-} as const;
-export type Rejection = (typeof Rejection)[keyof typeof Rejection];
+/** What the program says of the formula's file, before it names the reason. */
+export const NOT_DIMACS = "the formula is not DIMACS text";
+/** What the program says of the certificate's file, before it names the byte. */
+export const NOT_LRAT = "the certificate is not LRAT";
 
 export const MAX_SKIPPED_IDS = 1 << 24;
 export const MAX_SKIPPED_VARIABLES = 1 << 24;
@@ -31,10 +22,16 @@ export interface Literal {
 }
 export type Clause = Literal[];
 
-export type Verdict = { accepted: true } | { accepted: false; reason: Rejection; line: number };
+/** `says` is what the program says too, and `line` is the certificate's. */
+export type Verdict = { accepted: true } | { accepted: false; says: string; line: number };
+
+export interface Resolvent {
+  clause: number;
+  hints: number[];
+}
 
 export type Step =
-  | { kind: "add"; id: number; clause: Clause; hints: number[]; resolvents: Map<number, number[]> }
+  | { kind: "add"; id: number; clause: Clause; hints: number[]; resolvents: Resolvent[] }
   | { kind: "delete"; ids: number[] };
 
 export const linesOf = (text: string) => text.split(/\r?\n/);
@@ -106,7 +103,7 @@ export function parseStep(line: string): Step | "nothing" | undefined {
   const literals = rest.slice(0, end);
   if (literals.some((value) => value > MAX_COUNT || value < -MAX_COUNT - 1)) return undefined;
   const hints: number[] = [];
-  const resolvents = new Map<number, number[]>();
+  const resolvents: Resolvent[] = [];
   let group = hints;
   for (const hint of rest.slice(end + 1)) {
     if (hint === 0) return undefined;
@@ -115,16 +112,18 @@ export function parseStep(line: string): Step | "nothing" | undefined {
       continue;
     }
     group = [];
-    if (!resolvents.has(-hint)) resolvents.set(-hint, group);
+    resolvents.push({ clause: -hint, hints: group });
   }
   return { kind: "add", id, clause: literals.map(literalOf), hints, resolvents };
 }
 
 export function checkFiles(dimacsText: string, lratText: string): Verdict {
   const formula = parseDimacs(dimacsText);
-  if (formula === undefined) return { accepted: false, reason: Rejection.BadDimacs, line: 0 };
+  if (formula === undefined) return { accepted: false, says: NOT_DIMACS, line: 0 };
   return check(formula, lratText);
 }
+
+const NO_CONFLICT = "the hints end without a conflict";
 
 /** The clauses that a certificate has built up so far. */
 class Store {
@@ -140,7 +139,7 @@ class Store {
   }
 
   /** Why unit propagation over the hints gives no conflict with the clause's negation; undefined when it gives one. */
-  private propagate(clause: Clause, hints: number[]): Rejection | undefined {
+  private propagate(clause: Clause, hints: number[]): string | undefined {
     /** The sign of each variable's false literal. */
     const falseSigns = new Map<number, boolean>();
     const isFalse = (literal: Literal) => falseSigns.get(literal.variable) === literal.negated;
@@ -151,34 +150,34 @@ class Store {
     }
     for (const hint of hints) {
       const stored = this.clauses.get(hint);
-      if (!stored) return Rejection.UnknownHint;
+      if (!stored) return `the hint ${hint} names no stored clause`;
       const open = stored.filter((literal) => !isFalse(literal));
       if (open.length === 0) return undefined;
-      if (open.some((literal) => !isSame(literal, open[0]))) return Rejection.HintNotUnit;
+      if (open.some((literal) => !isSame(literal, open[0]))) return `the hint ${hint} is not unit`;
       makeFalse(opposite(open[0]));
     }
-    return Rejection.NoConflict;
+    return NO_CONFLICT;
   }
 
-  private resolve(step: Step & { kind: "add" }): Rejection | undefined {
-    if (step.clause.length === 0) return Rejection.NoConflict;
+  private resolve(step: Step & { kind: "add" }): string | undefined {
+    if (step.clause.length === 0) return NO_CONFLICT;
     const pivot = opposite(step.clause[0]);
     for (const [id, stored] of this.clauses) {
       if (!stored.some((literal) => isSame(literal, pivot))) continue;
       const resolvent = [...step.clause, ...stored.filter((literal) => !isSame(literal, pivot))];
-      const hints = [...step.hints, ...(step.resolvents.get(id) ?? [])];
-      if (this.propagate(resolvent, hints)) return Rejection.ResolventNotRefuted;
+      const hints = [...step.hints, ...(step.resolvents.find(({ clause }) => clause === id)?.hints ?? [])];
+      if (this.propagate(resolvent, hints)) return `${NO_CONFLICT}, and the resolvent with clause ${id} is not refuted`;
     }
     return undefined;
   }
 
-  add(step: Step & { kind: "add" }): Rejection | undefined {
-    if (step.id <= this.highestId) return Rejection.IdNotIncreasing;
-    if (step.id - (this.highestId + 1) > MAX_SKIPPED_IDS) return Rejection.TooManySkippedIds;
+  add(step: Step & { kind: "add" }): string | undefined {
+    if (step.id <= this.highestId) return "a clause id does not increase";
+    if (step.id - (this.highestId + 1) > MAX_SKIPPED_IDS) return "a step skips too many ids";
     const variableCount = step.clause.reduce((count, { variable }) => Math.max(count, variable + 1), this.variableCount);
-    if (variableCount - 1 - this.variableCount > MAX_SKIPPED_VARIABLES) return Rejection.TooManySkippedVariables;
+    if (variableCount - 1 - this.variableCount > MAX_SKIPPED_VARIABLES) return "a step skips too many variables";
     let reason = this.propagate(step.clause, step.hints);
-    if (reason === Rejection.NoConflict) reason = this.resolve(step);
+    if (reason === NO_CONFLICT) reason = this.resolve(step);
     if (reason) return reason;
     this.highestId = step.id;
     this.variableCount = variableCount;
@@ -191,17 +190,20 @@ export function check(formula: Clause[], lratText: string): Verdict {
   if (formula.some((clause) => clause.length === 0)) return { accepted: true };
   const store = new Store(formula);
   const lines = linesOf(lratText);
+  let position = 0;
   for (const [index, line] of lines.entries()) {
     const step = parseStep(line);
     if (step === "nothing") continue;
-    if (step === undefined) return { accepted: false, reason: Rejection.Malformed, line: index + 1 };
+    if (step === undefined) return { accepted: false, says: NOT_LRAT, line: index + 1 };
     if (step.kind === "delete") {
       for (const id of step.ids) store.clauses.delete(id);
+      position += step.ids.length;
       continue;
     }
     const reason = store.add(step);
-    if (reason) return { accepted: false, reason, line: index + 1 };
+    if (reason) return { accepted: false, says: `step ${position}, clause ${step.id}: ${reason}`, line: index + 1 };
+    position++;
     if (step.clause.length === 0) return { accepted: true };
   }
-  return { accepted: false, reason: Rejection.NoEmptyClause, line: lines.length };
+  return { accepted: false, says: "the certificate ends without the empty clause", line: lines.length };
 }

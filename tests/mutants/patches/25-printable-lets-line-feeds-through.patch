@@ -1,0 +1,12 @@
+# printable keeps a line feed, so a reason could begin a line of its own.
+--- a/cli/src/main.rt
++++ b/cli/src/main.rt
+@@ -127,7 +127,7 @@
+ {
+     let mut line = Vec::new();
+     for &byte in text {
+-        line.push(if byte >= 32 && byte <= 126 { byte } else { b'?' });
++        line.push(if byte == 10 || byte >= 32 && byte <= 126 { byte } else { b'?' });
+     }
+     line
+ }

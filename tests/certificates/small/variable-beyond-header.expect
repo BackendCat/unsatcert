@@ -1,1 +1,1 @@
-rejected: BadDimacs
+unsatcert_cli: the formula is not DIMACS text: a variable is above the header's number of variables

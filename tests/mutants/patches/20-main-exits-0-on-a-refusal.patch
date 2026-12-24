@@ -1,10 +1,10 @@
 # The program says s NOT VERIFIED but exits with 0.
 --- a/cli/src/main.rt
 +++ b/cli/src/main.rt
-@@ -111,7 +111,7 @@ fn judge(formula: OsString, certificate: OsString) -> Result<u8, String>
-         Err(refusal) => {
+@@ -112,7 +112,7 @@
              let mut line = b"s NOT VERIFIED: ".to_vec();
-             line.extend_from_slice(format!("{refusal}\n").as_bytes());
+             line.extend_from_slice(&printable(format!("{refusal}").as_bytes()));
+             line.push(b'\n');
 -            (line, 1)
 +            (line, 0)
          }

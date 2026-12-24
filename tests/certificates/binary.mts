@@ -27,7 +27,7 @@ export function toBinary(text: string): Uint8Array | undefined {
       continue;
     }
     const literals = step.clause.map(({ variable, negated }) => (negated ? -variable : variable));
-    const resolvents = [...step.resolvents].flatMap(([clause, hints]) => [-clause, ...hints]);
+    const resolvents = step.resolvents.flatMap(({ clause, hints }) => [-clause, ...hints]);
     write("a", [step.id, ...literals, 0, ...step.hints, ...resolvents, 0]);
   }
   return Buffer.concat(chunks);

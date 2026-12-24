@@ -1,1 +1,1 @@
-rejected: BadDimacs
+unsatcert_cli: the formula is not DIMACS text: a carriage return without a line feed behind it

@@ -1,0 +1,11 @@
+# The line of a refusal is followed by the line s VERIFIED.
+--- a/cli/src/main.rt
++++ b/cli/src/main.rt
+@@ -112,6 +112,7 @@
+             let mut line = b"s NOT VERIFIED: ".to_vec();
+             line.extend_from_slice(&printable(format!("{refusal}").as_bytes()));
+             line.push(b'\n');
++            line.extend_from_slice(b"s VERIFIED\n");
+             (line, 1)
+         }
+     };

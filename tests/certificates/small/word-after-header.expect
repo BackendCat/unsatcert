@@ -1,1 +1,1 @@
-rejected: BadDimacs
+unsatcert_cli: the formula is not DIMACS text: a word after the header is not a number; a comment needs a line of its own

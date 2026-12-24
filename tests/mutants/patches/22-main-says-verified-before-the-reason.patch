@@ -1,12 +1,12 @@
 # A refused certificate gets the line s VERIFIED and then the reason.
 --- a/cli/src/main.rt
 +++ b/cli/src/main.rt
-@@ -109,7 +109,7 @@ fn judge(formula: OsString, certificate: OsString) -> Result<u8, String>
+@@ -109,7 +109,7 @@
          Ok(()) => (b"s VERIFIED\n".to_vec(), 0),
          Err(Refusal::Formula(reason)) => return Err(format!("{}", Refusal::Formula(reason))),
          Err(refusal) => {
 -            let mut line = b"s NOT VERIFIED: ".to_vec();
 +            let mut line = b"s VERIFIED\n".to_vec();
-             line.extend_from_slice(format!("{refusal}\n").as_bytes());
+             line.extend_from_slice(&printable(format!("{refusal}").as_bytes()));
+             line.push(b'\n');
              (line, 1)
-         }

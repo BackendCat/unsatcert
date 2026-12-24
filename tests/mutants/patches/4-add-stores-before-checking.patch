@@ -1,15 +1,16 @@
 # add stores the clause before the check, and keeps it if the check fails.
 --- a/checker/src/lib.rt
 +++ b/checker/src/lib.rt
-@@ -144,10 +144,11 @@
-         ensures derived { result ≡ Ok tt → self.old.implied ≡ true → specs.Entails self.old.formula clause }
+@@ -147,11 +147,12 @@
      {
          check_id(self.slots.len(), id)?;
+         let variable_count = count_variables(self.variable_count, &clause)?;
 +        reserve(&mut self.slots, id);
 +        let stored = clause.clone();
 +        self.slots[id] = Some(stored);
          follows(&self.slots, &mut self.marks, &mut self.stamp, &clause, hints)?;
 -        reserve(&mut self.slots, id);
+         self.variable_count = variable_count;
          self.refuted = self.refuted || clause.is_empty();
 -        self.slots[id] = Some(clause);
          Ok(())

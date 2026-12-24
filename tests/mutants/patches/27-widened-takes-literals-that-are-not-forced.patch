@@ -1,0 +1,14 @@
+# false_negation gives the negation of a literal that the step did not force.
+--- a/checker/src/lib.rt
++++ b/checker/src/lib.rt
+@@ -478,9 +478,7 @@
+ {
+     for &literal in clause {
+         let negation = Literal { variable: literal.variable, negated: !literal.negated };
+-        if is_false(marks, step, negation) {
+-            return Some(negation);
+-        }
++        return Some(negation);
+     }
+     None
+ }

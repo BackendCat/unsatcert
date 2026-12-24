@@ -1,1 +1,1 @@
-rejected: BadDimacs
+unsatcert_cli: the formula is not DIMACS text: the header gives another number of clauses

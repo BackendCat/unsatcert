@@ -6,7 +6,7 @@ set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 work=${UNSATCERT_CORPUS_DIR:-$here/../../.cache/corpus}
 cadical_commit=601d873c26b9061c6f35a5a39d59a18ed175010e
-trim_commit=4231949
+trim_commit=423194927df747528d5b7364806b5b77b2660c12
 mkdir -p "$work"
 
 if [ ! -x "$work/cadical/build/cadical" ]; then
@@ -17,6 +17,10 @@ if [ ! -x "$work/lrat-trim/lrat-trim" ]; then
   [ -d "$work/lrat-trim" ] || git clone -q https://github.com/arminbiere/lrat-trim "$work/lrat-trim"
   (cd "$work/lrat-trim" && git checkout -q "$trim_commit" && ./configure >/dev/null && make >/dev/null)
 fi
+# A checkout from before may be at another commit, and the .cmd files name the commit that was used.
+is_at() { [ "$(git -C "$work/$1" rev-parse HEAD)" = "$2" ] || { echo "$work/$1 is not at $2; remove it" >&2; exit 1; }; }
+is_at cadical "$cadical_commit"
+is_at lrat-trim "$trim_commit"
 cadical=$work/cadical/build/cadical
 flags=(--lrat --no-binary -q)
 # Makes the solver define new variables, which takes RAT steps.
@@ -41,7 +45,11 @@ for entry in "${cases[@]}"; do
   tsx "$here/generate-cnf.mts" $generator > "$out/$name.cnf"
   status=0
   "$cadical" "${all_flags[@]}" "$out/$name.cnf" "$out/$name.lrat" > /dev/null || status=$?
-  if [ $status -ne 20 ]; then echo "$name: expected UNSATISFIABLE (exit 20), got $status"; rm -f "$out/$name.lrat"; continue; fi
+  if [ $status -ne 20 ]; then
+    echo "$name: expected UNSATISFIABLE (exit 20), got $status" >&2
+    rm -f "$out/$name.lrat"
+    exit 1
+  fi
   echo "cadical $("$cadical" --version) $cadical_commit ${all_flags[*]} $name.cnf $name.lrat; tsx generate-cnf.mts $generator" > "$out/$name.cmd"
   echo "$name: $(wc -c < "$out/$name.lrat") bytes"
 done

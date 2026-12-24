@@ -1,7 +1,7 @@
 # follows returns Ok when the hints run out without a conflict.
 --- a/checker/src/lib.rt
 +++ b/checker/src/lib.rt
-@@ -447,7 +447,7 @@
+@@ -469,7 +469,7 @@
              Scan::Open => return Err(Rejection::HintNotUnit { hint }),
          }
      }
@@ -9,4 +9,4 @@
 +    Ok(())
  }
  
- /// The RAT rule for the candidate's first literal. Each stored clause with its negation is joined with the candidate and
+ /// The negation of the first literal that this step recorded as true. A clause that was unit has no other but its repeats.

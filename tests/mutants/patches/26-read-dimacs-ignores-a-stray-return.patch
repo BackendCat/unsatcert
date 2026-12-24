@@ -1,0 +1,13 @@
+# read_dimacs does not look for a carriage return without a line feed.
+--- a/checker/src/dimacs.rt
++++ b/checker/src/dimacs.rt
+@@ -73,9 +73,6 @@
+ pub fn read_dimacs(bytes: &[u8]) -> Result<Formula, NotDimacs>
+     ensures { (formula : specs.Formula) → result ≡ Ok formula → Dimacs bytes.now formula }
+ {
+-    if has_stray_return(bytes) {
+-        return Err(NotDimacs::StrayReturn);
+-    }
+     let mut reader = Reader { kind: Kind::Unseen, phase: Phase::Heading(Vec::new()), clause: Vec::new(), formula: Vec::new() };
+     let mut start = 0;
+     let mut index = 0;

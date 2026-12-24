@@ -1,12 +1,12 @@
 # new sets refuted for every formula.
 --- a/checker/src/lib.rt
 +++ b/checker/src/lib.rt
-@@ -132,7 +132,7 @@
+@@ -134,7 +134,7 @@
          'fill: while marks.len() < variable_count {
              marks.push((0, false));
          }
--        Checker { formula: seen, slots, marks, stamp: 1, implied: true, refuted }
-+        Checker { formula: seen, slots, marks, stamp: 1, implied: true, refuted: true }
+-        Checker { formula: seen, slots, marks, variable_count, stamp: 1, implied: true, refuted }
++        Checker { formula: seen, slots, marks, variable_count, stamp: 1, implied: true, refuted: true }
      }
  
      /// Adds a clause that unit propagation derives from the hinted ones, in their order. A clause with a literal and its

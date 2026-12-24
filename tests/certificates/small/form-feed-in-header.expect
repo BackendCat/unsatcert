@@ -1,1 +1,1 @@
-rejected: BadDimacs
+unsatcert_cli: the formula is not DIMACS text: the first line that is not a comment must read `p cnf VARIABLES CLAUSES`
