@@ -35,9 +35,6 @@ older_write (m ∷ rest) stamp (suc v) b older (suc i) mark found =
   let tail = older_write rest stamp v b (λ j k at. older (suc j) k (grind only at)) i mark (grind only found) in
   grind only (tail)
 
-pub older_later : (marks : Marks) (stamp later : ℕ) → stamp ≤ later → Older marks stamp → Older marks later
-older_later marks stamp later below older v mark found = let before = older v mark found in grind only (before, below)
-
 -- A new variable starts with a mark that no step made.
 pub older_push : (marks : Marks) (stamp : ℕ) (mark : ℕ × Bool) → mark.0 < stamp → Older marks stamp →
   Older (marks ++ [ mark ]) stamp

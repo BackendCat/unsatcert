@@ -4,16 +4,15 @@ mod proofs ⦃this_target : ThisTarget⦄ where
 from Rattle.core.specs.Lemmas.Auto use auto
 from Rattle.unsatcert.crate.needs use
   follows-loop-hint-preserved-goal, follows-loop-literal-preserved-goal,
-  follows-returns-in-Conflict-clause-derived-goal, impl-Checker-add-follows-requires-goal,
-  impl-Checker-add-invariant_of-self-2-goal, impl-Checker-add-invariant_of-self-goal,
-  impl-Checker-add-reserve-preserved-goal, impl-Checker-add-returns-clause-derived-goal,
+  follows-returns-in-Conflict-clause-derived-goal, impl-Checker-add-invariant_of-self-2-goal,
+  impl-Checker-add-reserve-preserved-goal,
   impl-Checker-new-fill-preserved-goal, impl-Checker-new-invariant_of-result-goal,
   impl-Checker-new-loop-clause-init-goal, impl-Checker-new-loop-clause-preserved-goal,
   impl-Checker-remove-invariant_of-self-goal, mark-returns-clause-older-goal
 from Rattle.unsatcert.crate.proofs.Chain use
   candidate_head, derive_conflict, derive_unit, entails_empty, formula_head, refuted, store_clear, store_empty,
   store_gap, store_push, store_set
-from Rattle.unsatcert.crate.proofs.Stamps use forced_write, older_later, older_push, older_write
+from Rattle.unsatcert.crate.proofs.Stamps use forced_write, older_push, older_write
 from Rattle.unsatcert.specs use
   AllEntailed, AllFalse, AllFalseBut, Entails, Forced, clause_holds, formula_holds, values_of
 from RattleGenerated.Prelude use None, Some, [], false, inl, inr, length, not, true, ◌++◌, ◌+◌, ◌∷◌, ◌≡◌
@@ -42,43 +41,25 @@ impl-Checker-remove-invariant_of-self known = record {
           grind_qf only (way.self-slots-is, way.deref_mut.ensures.before, way.deref_mut.ensures.after, way.end-value) in
         rw cleared (store_clear _ _ _ known.invariant_of-self.entailed)
     | inr way ↦ rw way.self-slots-is known.invariant_of-self.entailed ];
-  older = older_later known.fields_of-self.marks (length known.fields_of-self.slots) (length known.if-id-len.self-slots)
-    (elim known.if-id-len.branch [
-        inl way ↦ grind (lengths, way.self-slots-is, way.deref_mut.ensures.before, way.deref_mut.ensures.after, way.end-value)
-      | inr way ↦ grind only (way.self-slots-is) ])
-    known.invariant_of-self.older;
+  older = known.invariant_of-self.older;
   verdict = known.invariant_of-self.verdict;
 }
 
 pub impl-Checker-add-reserve-preserved {𝓁} : impl-Checker-add-reserve-preserved-goal {𝓁}
 impl-Checker-add-reserve-preserved known = rw known.push.ensures.value (store_gap _ _ known.reserve.invariant)
 
-pub impl-Checker-add-follows-requires {𝓁} : impl-Checker-add-follows-requires-goal {𝓁}
-impl-Checker-add-follows-requires known =
-  older_later known.fields_of-self.marks (length known.fields_of-self.slots) known.args.id
-    (omega only (known.len-next.ensures.value, known.if-id-next.is)) known.invariant_of-self.older
-
-pub impl-Checker-add-invariant_of-self {𝓁} : impl-Checker-add-invariant_of-self-goal {𝓁}
-impl-Checker-add-invariant_of-self known = record {
-  entailed = known.reserve.invariant;
-  older = older_later known.borrow-follows.new (known.args.id + 1) (length known.reserve.self-slots)
-    (omega only (known.len.ensures.value, known.reserve-test.is)) known.follows.ensures.older;
-  verdict = known.invariant_of-self.verdict;
-}
-
 pub impl-Checker-add-invariant_of-self-2 {𝓁} : impl-Checker-add-invariant_of-self-2-goal {𝓁}
 impl-Checker-add-invariant_of-self-2 known =
   let formula = known.fields_of-self.formula.1 in
   let entailed : Entails formula known.args.clause =
     subst (Entails formula) known.deref-2.ensures.value
-      (known.follows.ensures.derived formula
-        (subst (AllEntailed formula) (sym known.deref.ensures.value) known.reserve.invariant) known.in_ok-follows.is) in
+      (known.follows-followed.ensures.derived formula
+        (subst (AllEntailed formula) (sym known.deref.ensures.value) known.invariant_of-self.entailed) known.in_ok-followed.is) in
   let stored : known.borrow-deref_mut.new ≡ set known.reserve.self-slots known.args.id (Some known.args.clause) =
     grind_qf only (known.deref_mut.ensures.before, known.deref_mut.ensures.after, known.end-value) in
   record {
     entailed = rw stored (store_set _ _ _ _ known.reserve.invariant entailed);
-    older = older_later known.borrow-follows.new (known.args.id + 1) (length known.borrow-deref_mut.new)
-      (grind (lengths, stored, known.len.ensures.value, known.reserve-test.is)) known.follows.ensures.older;
+    older = known.follows-followed.ensures.older;
     verdict = λ now_refuted. elim known.after-if-refuted.branch [
         inl way ↦ elim way.after-if-refuted-2.branch [
             inl before ↦ known.invariant_of-self.verdict before.if-refuted.is
@@ -86,14 +67,6 @@ impl-Checker-add-invariant_of-self-2 known =
               (grind_qf only (empty.is_empty.ensures.value, empty.if-is_empty.is)) entailed ]
       | inr way ↦ absurd (false≢true (sym way.value-is ∙ now_refuted)) ];
   }
-
-pub impl-Checker-add-returns-clause-derived {𝓁} : impl-Checker-add-returns-clause-derived-goal {𝓁}
-impl-Checker-add-returns-clause-derived known _ =
-  let formula = known.fields_of-self.formula.1 in
-  rw known.fields_of-self.is
-    (subst (Entails formula) known.deref-2.ensures.value
-      (known.follows.ensures.derived formula
-        (subst (AllEntailed formula) (sym known.deref.ensures.value) known.reserve.invariant) known.in_ok-follows.is))
 
 pub impl-Checker-new-loop-clause-init {𝓁} : impl-Checker-new-loop-clause-init-goal {𝓁}
 impl-Checker-new-loop-clause-init known =
@@ -131,7 +104,7 @@ impl-Checker-new-fill-preserved known =
 pub impl-Checker-new-invariant_of-result {𝓁} : impl-Checker-new-invariant_of-result-goal {𝓁}
 impl-Checker-new-invariant_of-result known = record {
   entailed = known.loop-clause.invariant.1;
-  older = older_later known.fill.marks 1 (length known.loop-clause.slots) known.loop-clause.invariant.0 known.fill.invariant;
+  older = known.fill.invariant;
   verdict = known.loop-clause.invariant.2;
 }
 

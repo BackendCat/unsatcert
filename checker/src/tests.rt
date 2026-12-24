@@ -173,6 +173,25 @@ fn rejects_a_variable_that_the_formula_lacks()
 }
 
 #[test]
+fn accepts_a_step_again_under_the_id_of_a_rejected_one()
+    panics_only_if { ⊤ }
+{
+    let mut checker = Checker::new(four_binary_clauses());
+    assert!(refuses(&mut checker, 5, vec![pos(2)], &[1], Rejection::NoConflict));
+    assert!(adds(&mut checker, 5, vec![pos(2)], &[1, 2]));
+}
+
+#[test]
+fn a_rejected_step_leaves_no_values_for_the_next()
+    panics_only_if { ⊤ }
+{
+    let mut checker = Checker::new(vec![vec![pos(1), pos(2)], vec![neg(1), pos(2)]]);
+    assert!(refuses(&mut checker, 3, vec![pos(2)], &[1], Rejection::NoConflict));
+    assert!(refuses(&mut checker, 3, vec![], &[2], Rejection::HintNotUnit));
+    assert!(!checker.is_refuted());
+}
+
+#[test]
 fn rejects_an_id_far_beyond_the_last()
     panics_only_if { ⊤ }
 {

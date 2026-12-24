@@ -25,7 +25,7 @@ pub type Clause = Vec<Literal>;
 pub enum Rejection {
     /// The id is not above every id used before.
     IdNotIncreasing,
-    /// The id is more than 2^24 above the next one.
+    /// The id is more than 2^24 above the next one, or the checker has taken 2^64 - 1 steps.
     TooManySkippedIds,
     /// The clause names a variable that the formula does not have.
     UnknownVariable,
@@ -58,15 +58,18 @@ pub struct Checker {
     slots: Vec<Option<Clause>>,
     /// The last step that gave each variable a value, and that value.
     marks: Vec<(usize, bool)>,
+    /// What the next step records its values under. Every mark is older, and no step uses the same one twice, so that a
+    /// step that was not accepted leaves nothing behind for the next.
+    stamp: usize,
     refuted: bool,
     ghost entailed: { specs.AllEntailed formula.1 slots },
-    ghost older: { specs.Older marks (length slots) },
+    ghost older: { specs.Older marks stamp },
     ghost verdict: { refuted ≡ true → specs.Entails formula.1 [] },
 }
 
 impl Model for Checker {
     ghost Value = { specs.Formula };
-    ghost Checker = { λ formula slots marks refuted. formula.1 };
+    ghost Checker = { λ formula slots marks stamp refuted. formula.1 };
 }
 
 impl Checker {
@@ -93,11 +96,12 @@ impl Checker {
         'fill: while marks.len() < variable_count {
             marks.push((0, false));
         }
-        Checker { formula: seen, slots, marks, refuted }
+        Checker { formula: seen, slots, marks, stamp: 1, refuted }
     }
 
     /// Adds a clause that unit propagation derives from the hinted ones, in their order.
     /// An `Err` says only that this certificate step was not accepted, not that the formula is satisfiable.
+    /// A step that is not accepted changes nothing that a later one can see, so its id can be tried again.
     pub fn add(&mut self, id: usize, clause: Clause, hints: &[usize]) -> Result<(), Rejection>
         ensures unchanged { self.new ≡ self.old }
         ensures derived { result ≡ Ok tt → specs.Entails self.old clause }
@@ -109,12 +113,18 @@ impl Checker {
         if id - next > MAX_SKIPPED_IDS {
             return Err(Rejection::TooManySkippedIds);
         }
+        let step = self.stamp;
+        if step == usize::MAX {
+            return Err(Rejection::TooManySkippedIds);
+        }
+
+        let followed = follows(&self.slots, &mut self.marks, step, &clause, hints);
+        self.stamp = step + 1;
+        followed?;
+
         'reserve: while self.slots.len() <= id {
             self.slots.push(None);
         }
-
-        follows(&self.slots, &mut self.marks, id, &clause, hints)?;
-
         self.refuted = self.refuted || clause.is_empty();
         self.slots[id] = Some(clause);
         Ok(())
