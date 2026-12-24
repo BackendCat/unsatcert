@@ -3,6 +3,8 @@
 #![targets("x86_64-linux")]
 #![total]
 
+ghost { from Rattle.unsatcert.specs.Dimacs use UnsatisfiableText };
+
 use std::cell::Seen;
 use std::fmt::{self, Display, Formatter};
 use std::marker::Model;
@@ -286,7 +288,11 @@ impl Display for Refusal {
 
 /// Checks the bytes of a DIMACS file against the bytes of an LRAT certificate, text or binary. It reads and replays one step
 /// after another, up to the empty clause, and never holds the whole certificate as steps.
-pub fn verify(formula: &[u8], certificate: &[u8]) -> Result<(), Refusal> {
+/// Whatever the certificate is, `Ok` is a proof that the formula's bytes are a DIMACS file, and that no assignment satisfies
+/// the formula it describes.
+pub fn verify(formula: &[u8], certificate: &[u8]) -> Result<(), Refusal>
+    ensures { result ≡ Ok tt → UnsatisfiableText formula.now }
+{
     let formula = match read_dimacs(formula) {
         Ok(formula) => formula,
         Err(reason) => return Err(Refusal::Formula(reason)),

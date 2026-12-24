@@ -1,0 +1,339 @@
+-- What the lines of words say is what `Dimacs` describes, and so the reader's clause.
+from Prim.Native.Nat use ℕ
+from native.Bool use eqb, eqb-eq-true_iff, leb
+from native.List use length
+from std.Bool use Bool, cond, false, false≢true, true, ◌&&◌
+from std.List use List, [], append-nil, append_assoc, map, map-append, ◌++◌, ◌∷◌
+from std.Option use Option, none, some
+from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+from Rattle.unsatcert.crate.proofs.Bytes use on_lines, on_words, read_is_lines
+from Rattle.unsatcert.specs use Clause, Formula
+from Rattle.unsatcert.specs.Dimacs use
+  Dimacs, Line, Symbol, Text, Word, clause_symbols, clause_within, cnf_word, ends, is_blank, is_content, is_newline, is_word,
+  joined, keep, literal, number, p_word, split, symbol, symbols, unix, within, words
+from Rattle.unsatcert.specs.Reading use
+  and_then, end_line, finish, header, on_first_word, on_symbol, read, same_text, start
+from Rattle.unsatcert.types use Literal, dimacs-Kind as Kind, dimacs-Phase as Phase, dimacs-Reader as State
+from Rattle.unsatcert.types.dimacs-Kind use Comment, Telling, Unseen
+from Rattle.unsatcert.types.dimacs-Phase use Heading, Reading
+
+abbrev at : Kind → Phase → Clause → Formula → State
+at kind phase clause formula = record { kind = kind; phase = phase; clause = clause; formula = formula }
+
+value : {A : Type 0} → A → Option A → A
+value other none = other
+value _ (some x) = x
+
+some_same : {A : Type 0} (x y : A) → some x ≡ some y → x ≡ y
+unfolding value
+some_same x y same = ap (value x) same
+
+then_some : {A B : Type 0} (o : Option A) (next : A → Option B) (y : B) → and_then o next ≡ some y →
+  (x : A) × (o ≡ some x) × (next x ≡ some y)
+then_some none next y found = absurd (grind only found)
+then_some (some x) next y found = (x, refl, found)
+
+abbrev Proper : Line → Type 0
+Proper [] = Unit
+Proper (word ∷ rest) = (is_word word ≡ true) × Proper rest
+
+keep_proper : (pieces : List Text) → Proper (keep is_word pieces)
+keep_proper [] = tt
+keep_proper ([] ∷ rest) = keep_proper rest
+keep_proper ((_ ∷ _) ∷ rest) = (refl, keep_proper rest)
+
+abbrev AllProper : List Line → Type 0
+AllProper [] = Unit
+AllProper (line ∷ rest) = Proper line × AllProper rest
+
+words_proper : (pieces : List Text) → AllProper (map words pieces)
+words_proper [] = tt
+words_proper (piece ∷ rest) = (keep_proper (split is_blank piece), words_proper rest)
+
+-- LINES THAT SAY NOTHING, AND THE FIRST WORD OF ONE THAT DOES.
+
+comment_words : (phase : Phase) (c : Clause) (f : Formula) (line : Line) → Proper line →
+  on_words (at Comment phase c f) line ≡ some (at Comment phase c f)
+comment_words phase c f [] _ = refl
+comment_words phase c f ([] ∷ rest) proper = absurd (false≢true proper.0)
+comment_words phase c f ((_ ∷ _) ∷ rest) proper = comment_words phase c f rest proper.1
+
+silent_line : (phase : Phase) (c : Clause) (f : Formula) (line : Line) (rest : List Line) → Proper line → is_content line ≡ false →
+  on_lines (at Unseen phase c f) (line ∷ rest) ≡ on_lines (at Unseen phase c f) rest
+silent_line phase c f [] rest _ _ = refl
+silent_line phase c f ([] ∷ more) rest proper _ = absurd (false≢true proper.0)
+silent_line phase c f ((byte ∷ word) ∷ more) rest proper silent =
+  ap (λ t. and_then (and_then (on_first_word (at Unseen phase c f) t (byte ∷ word)) (λ s. on_words s more))
+    (λ s. and_then (end_line s) (λ u. on_lines u rest))) silent
+  ∙ ap (λ o. and_then o (λ s. and_then (end_line s) (λ u. on_lines u rest))) (comment_words phase c f more proper.1)
+
+telling_line : (phase : Phase) (c : Clause) (f : Formula) (line : Line) → Proper line → is_content line ≡ true →
+  on_words (at Unseen phase c f) line ≡ on_words (at Telling phase c f) line
+telling_line phase c f [] _ says = absurd (false≢true says)
+telling_line phase c f ([] ∷ more) proper _ = absurd (false≢true proper.0)
+telling_line phase c f ((byte ∷ word) ∷ more) proper says =
+  ap (λ t. and_then (on_first_word (at Unseen phase c f) t (byte ∷ word)) (λ s. on_words s more)) says
+
+-- THE HEADER.
+
+header_words : (line more : Line) → Proper more →
+  on_words (at Telling (Heading line) [] []) more ≡ some (at Telling (Heading (line ++ more)) [] [])
+header_words line [] _ = ap (λ l. some (at Telling (Heading l) [] [])) (sym (append-nil line))
+header_words line ([] ∷ rest) proper = absurd (false≢true proper.0)
+header_words line ((byte ∷ word) ∷ rest) proper =
+  header_words (line ++ [ byte ∷ word ]) rest proper.1
+  ∙ ap (λ l. some (at Telling (Heading l) [] [])) (append_assoc line [ byte ∷ word ] rest)
+
+same_text_sound : (x y : Text) → same_text x y ≡ true → x ≡ y
+same_text_sound [] [] _ = refl
+same_text_sound [] (_ ∷ _) same = absurd (false≢true same)
+same_text_sound (_ ∷ _) [] same = absurd (false≢true same)
+same_text_sound (x ∷ xs) (y ∷ ys) same =
+  let head : x ≡ y = grind only same in
+  let tail = same_text_sound xs ys (grind_qf only same) in
+  grind_qf only (head, tail)
+
+record HeaderRead (line : Line) (phase : Phase) : Type 0 where
+  variables : ℕ
+  count : ℕ
+  variables_word : Word
+  clauses_word : Word
+  layout : line ≡ [ p_word, cnf_word, variables_word, clauses_word ]
+  variable_count : number variables_word ≡ some variables
+  clause_count : number clauses_word ≡ some count
+  begins : phase ≡ Reading variables count
+
+header_sound : (line : Line) (phase : Phase) → header line ≡ some phase → HeaderRead line phase
+header_sound [] phase found = absurd (grind only found)
+header_sound (_ ∷ []) phase found = absurd (grind only found)
+header_sound (_ ∷ _ ∷ []) phase found = absurd (grind only found)
+header_sound (_ ∷ _ ∷ _ ∷ []) phase found = absurd (grind only found)
+header_sound (_ ∷ _ ∷ _ ∷ _ ∷ _ ∷ _) phase found = absurd (grind only found)
+header_sound (p ∷ cnf ∷ v ∷ n ∷ []) phase found = go (same_text p p_word) (same_text cnf cnf_word) refl refl found
+  where
+    counts : Option Phase
+    counts = and_then (number v) (λ variables. and_then (number n) (λ count. some (Reading variables count)))
+    go : (one two : Bool) → same_text p p_word ≡ one → same_text cnf cnf_word ≡ two →
+      cond (one && two) counts none ≡ some phase → HeaderRead (p ∷ cnf ∷ v ∷ n ∷ []) phase
+    go false _ _ _ found = absurd (grind only found)
+    go true false _ _ found = absurd (grind only found)
+    go true true one two found =
+      let outer = then_some (number v) _ phase found in
+      let inner = then_some (number n) _ phase outer.2 in
+      record {
+        variables = outer.0;
+        count = inner.0;
+        variables_word = v;
+        clauses_word = n;
+        layout = ap (λ w. w ∷ cnf ∷ v ∷ n ∷ []) (same_text_sound p p_word one)
+          ∙ ap (λ w. p_word ∷ w ∷ v ∷ n ∷ []) (same_text_sound cnf cnf_word two);
+        variable_count = outer.1;
+        clause_count = inner.1;
+        begins = sym (some_same _ _ inner.2);
+      }
+
+-- THE CLAUSES. `seen` is the words of the body so far, `c` the clause that is still open.
+
+abbrev opened : Clause → List Symbol
+opened [] = []
+opened (l ∷ rest) = literal l ∷ opened rest
+
+record Good (variables : ℕ) (seen : Line) (c : Clause) (f : Formula) : Type 0 where
+  said : map symbol seen ≡ map some (symbols f ++ opened c)
+  clause_fits : clause_within variables c ≡ true
+  formula_fits : within variables f ≡ true
+
+closed : (c : Clause) → opened c ++ [ ends ] ≡ clause_symbols c
+closed [] = refl
+closed (l ∷ rest) = ap (λ s. literal l ∷ s) (closed rest)
+
+opened_append : (c : Clause) (l : Literal) → opened (c ++ [ l ]) ≡ opened c ++ [ literal l ]
+opened_append [] l = refl
+opened_append (m ∷ rest) l = ap (λ s. literal m ∷ s) (opened_append rest l)
+
+symbols_append : (f : Formula) (c : Clause) → symbols (f ++ [ c ]) ≡ symbols f ++ clause_symbols c
+symbols_append [] c = append-nil (clause_symbols c)
+symbols_append (d ∷ rest) c =
+  ap (λ s. clause_symbols d ++ s) (symbols_append rest c) ∙ sym (append_assoc (clause_symbols d) (symbols rest) (clause_symbols c))
+
+clause_within_append : (v : ℕ) (c : Clause) (l : Literal) → clause_within v c ≡ true → leb l.variable v ≡ true →
+  clause_within v (c ++ [ l ]) ≡ true
+clause_within_append v [] l _ fits = grind_qf only (fits)
+clause_within_append v (m ∷ rest) l old fits =
+  let tail = clause_within_append v rest l (grind_qf only (old)) fits in grind_qf only (old, tail)
+
+within_append : (v : ℕ) (f : Formula) (c : Clause) → within v f ≡ true → clause_within v c ≡ true → within v (f ++ [ c ]) ≡ true
+within_append v [] c _ fits = grind_qf only (fits)
+within_append v (d ∷ rest) c old fits =
+  let tail = within_append v rest c (grind_qf only (old)) fits in grind_qf only (old, tail)
+
+one_more : (seen : Line) (word : Word) (before after : List Symbol) (s : Symbol) →
+  map symbol seen ≡ map some before → symbol word ≡ some s → before ++ [ s ] ≡ after →
+  map symbol (seen ++ [ word ]) ≡ map some after
+one_more seen word before after s said is same =
+  map-append symbol seen [ word ]
+  ∙ ap (λ start. start ++ [ symbol word ]) said
+  ∙ ap (λ last. map some before ++ [ last ]) is
+  ∙ sym (map-append some before [ s ])
+  ∙ ap (map some) same
+
+record Went (v n : ℕ) (seen : Line) (last : State) : Type 0 where
+  c : Clause
+  f : Formula
+  is : last ≡ at Telling (Reading v n) c f
+  good : Good v seen c f
+
+body_word : (v n : ℕ) (seen : Line) (c : Clause) (f : Formula) (word : Word) (last : State) → Good v seen c f →
+  and_then (symbol word) (on_symbol (at Telling (Reading v n) c f) v) ≡ some last → Went v n (seen ++ [ word ]) last
+body_word v n seen c f word last good found =
+  let step = then_some (symbol word) _ last found in go step.0 step.1 step.2
+  where
+    go : (s : Symbol) → symbol word ≡ some s → on_symbol (at Telling (Reading v n) c f) v s ≡ some last →
+      Went v n (seen ++ [ word ]) last
+    go ends is next = record {
+      c = [];
+      f = f ++ [ c ];
+      is = sym (some_same _ _ next);
+      good = record {
+        said = one_more seen word _ _ ends good.said is
+          (append_assoc (symbols f) (opened c) [ ends ]
+            ∙ ap (λ s. symbols f ++ s) (closed c)
+            ∙ sym (symbols_append f c)
+            ∙ sym (append-nil (symbols (f ++ [ c ]))));
+        clause_fits = refl;
+        formula_fits = within_append v f c good.formula_fits good.clause_fits;
+      };
+    }
+    go (literal l) is next = by_range (leb l.variable v) refl next
+      where
+        by_range : (t : Bool) → leb l.variable v ≡ t →
+          cond t (some (at Telling (Reading v n) (c ++ [ l ]) f)) none ≡ some last → Went v n (seen ++ [ word ]) last
+        by_range false _ next = absurd (grind only next)
+        by_range true fits next = record {
+          c = c ++ [ l ];
+          f = f;
+          is = sym (some_same _ _ next);
+          good = record {
+            said = one_more seen word _ _ (literal l) good.said is
+              (append_assoc (symbols f) (opened c) [ literal l ] ∙ ap (λ s. symbols f ++ s) (sym (opened_append c l)));
+            clause_fits = clause_within_append v c l good.clause_fits fits;
+            formula_fits = good.formula_fits;
+          };
+        }
+
+body_words : (v n : ℕ) (seen line : Line) (c : Clause) (f : Formula) (last : State) → Proper line → Good v seen c f →
+  on_words (at Telling (Reading v n) c f) line ≡ some last → Went v n (seen ++ line) last
+body_words v n seen [] c f last _ good found =
+  record { c = c; f = f; is = sym (some_same _ _ found); good = subst (λ s. Good v s c f) (sym (append-nil seen)) good }
+body_words v n seen ([] ∷ rest) c f last proper good found = absurd (false≢true proper.0)
+body_words v n seen ((byte ∷ word) ∷ rest) c f last proper good found =
+  let step = then_some _ _ last found in
+  let went = body_word v n seen c f (byte ∷ word) step.0 good step.1 in
+  subst (λ s. Went v n s last) (append_assoc seen [ byte ∷ word ] rest)
+    (body_words v n (seen ++ [ byte ∷ word ]) rest went.c went.f last proper.1 went.good
+      (ap (λ s. on_words s rest) (sym went.is) ∙ step.2))
+
+record Body (v n : ℕ) (seen : Line) (result : Formula) : Type 0 where
+  counted : n ≡ length result
+  said : map symbol seen ≡ map some (symbols result)
+  fits : within v result ≡ true
+
+body_ends : (v n : ℕ) (seen : Line) (c : Clause) (f result : Formula) → Good v seen c f →
+  finish (at Unseen (Reading v n) c f) ≡ some result → Body v n seen result
+body_ends v n seen (_ ∷ _) f result good found = absurd (grind only found)
+body_ends v n seen [] f result good found = go (eqb (length f) n) refl found
+  where
+    go : (t : Bool) → eqb (length f) n ≡ t → cond t (some f) none ≡ some result → Body v n seen result
+    go false _ found = absurd (grind only found)
+    go true counted found = subst (Body v n seen) (some_same _ _ found) (record {
+      counted = sym ((eqb-eq-true_iff (length f) n).0 counted);
+      said = good.said ∙ ap (map some) (append-nil (symbols f));
+      fits = good.formula_fits;
+    })
+
+body_lines : (v n : ℕ) (seen : Line) (c : Clause) (f : Formula) (lines : List Line) (result : Formula) → AllProper lines →
+  Good v seen c f → on_lines (at Unseen (Reading v n) c f) lines ≡ some result →
+  Body v n (seen ++ joined (keep is_content lines)) result
+body_lines v n seen c f [] result _ good found =
+  subst (λ s. Body v n s result) (sym (append-nil seen)) (body_ends v n seen c f result good found)
+body_lines v n seen c f (line ∷ rest) result proper good found =
+  go (is_content line) refl (λ s d g good found. body_lines v n s d g rest result proper.1 good found)
+  where
+    go : (t : Bool) → is_content line ≡ t →
+      ((s : Line) (d : Clause) (g : Formula) → Good v s d g → on_lines (at Unseen (Reading v n) d g) rest ≡ some result →
+        Body v n (s ++ joined (keep is_content rest)) result) →
+      Body v n (seen ++ joined (cond t (line ∷ keep is_content rest) (keep is_content rest))) result
+    go false silent later = later seen c f good (sym (silent_line (Reading v n) c f line rest proper.0 silent) ∙ found)
+    go true says later =
+      let step = then_some _ _ result found in
+      let went = body_words v n seen line c f step.0 proper.0 good (sym (telling_line (Reading v n) c f line proper.0 says) ∙ step.1) in
+      subst (λ s. Body v n s result) (append_assoc seen line (joined (keep is_content rest)))
+        (later (seen ++ line) went.c went.f went.good
+          (ap (λ s. and_then (end_line s) (λ u. on_lines u rest)) (sym went.is) ∙ step.2))
+
+record File (lines : List Line) (result : Formula) : Type 0 where
+  variables : ℕ
+  variables_word : Word
+  clauses_word : Word
+  body : List Line
+  layout : keep is_content lines ≡ [ p_word, cnf_word, variables_word, clauses_word ] ∷ body
+  variable_count : number variables_word ≡ some variables
+  clause_count : number clauses_word ≡ some (length result)
+  clauses : map symbol (joined body) ≡ map some (symbols result)
+  in_range : within variables result ≡ true
+
+file_lines : (lines : List Line) (result : Formula) → AllProper lines → on_lines start lines ≡ some result → File lines result
+file_lines [] result _ found = absurd (grind only found)
+file_lines (line ∷ rest) result proper found = go (is_content line) refl (λ found. file_lines rest result proper.1 found)
+  where
+    go : (t : Bool) → is_content line ≡ t → (on_lines start rest ≡ some result → File rest result) → File (line ∷ rest) result
+    go false silent later =
+      let file = later (sym (silent_line (Heading []) [] [] line rest proper.0 silent) ∙ found) in
+      record {
+        variables = file.variables;
+        variables_word = file.variables_word;
+        clauses_word = file.clauses_word;
+        body = file.body;
+        layout = rw silent file.layout;
+        variable_count = file.variable_count;
+        clause_count = file.clause_count;
+        clauses = file.clauses;
+        in_range = file.in_range;
+      }
+    go true says later =
+      let step = then_some _ _ result found in
+      let same = some_same _ _ (sym (header_words [] line proper.0) ∙ sym (telling_line (Heading []) [] [] line proper.0 says) ∙ step.1) in
+      let ended = then_some _ _ result (ap (λ s. and_then (end_line s) (λ u. on_lines u rest)) same ∙ step.2) in
+      let begun = then_some (header line) _ ended.0 ended.1 in
+      let head = header_sound line begun.0 begun.1 in
+      let body = body_lines head.variables head.count [] [] [] rest result proper.1
+        (record { said = refl; clause_fits = refl; formula_fits = refl })
+        (ap (λ phase. on_lines (at Unseen phase [] []) rest) (sym head.begins)
+          ∙ ap (λ s. on_lines s rest) (some_same _ _ begun.2) ∙ ended.2) in
+      record {
+        variables = head.variables;
+        variables_word = head.variables_word;
+        clauses_word = head.clauses_word;
+        body = keep is_content rest;
+        layout = rw says (ap (λ l. l ∷ keep is_content rest) head.layout);
+        variable_count = head.variable_count;
+        clause_count = head.clause_count ∙ ap some body.counted;
+        clauses = body.said;
+        in_range = body.fits;
+      }
+
+-- THE READER'S THEOREM.
+pub read_describes : (text : Text) (formula : Formula) → read start [] text ≡ some formula → Dimacs text formula
+read_describes text formula accepted =
+  let file = file_lines (map words (split is_newline (unix text))) formula (words_proper _) (sym (read_is_lines text) ∙ accepted) in
+  record {
+    variables = file.variables;
+    variables_word = file.variables_word;
+    clauses_word = file.clauses_word;
+    body = file.body;
+    layout = file.layout;
+    variable_count = file.variable_count;
+    clause_count = file.clause_count;
+    clauses = file.clauses;
+    in_range = file.in_range;
+  }

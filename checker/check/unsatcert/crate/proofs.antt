@@ -4,3 +4,7 @@ pub mod Kept
 pub mod Rat
 pub mod Examples
 pub mod Headline
+pub mod Bytes
+pub mod Describing
+pub mod Claim
+pub mod DimacsExamples

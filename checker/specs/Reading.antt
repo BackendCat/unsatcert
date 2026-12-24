@@ -1,0 +1,88 @@
+-- What `src/dimacs.rt` computes, as a function of one byte after another: the clauses of its functions say so. That such a
+-- reading is right is proved in `proofs/Describing.antt`, so nobody has to read this file to know the claim.
+from Prim.Native.Nat use ℕ
+from native.Bool use eqb, leb
+from native.List use length
+from std.Bool use Bool, cond, false, true, ◌&&◌
+from std.List use [], ◌++◌, ◌∷◌
+from std.Option use Option, none, some
+from Rattle.unsatcert.specs use Clause, Formula
+from Rattle.unsatcert.specs.Dimacs use
+  Line, Symbol, Text, Word, cnf_word, ends, is_blank, is_content, is_newline, literal, number, p_word, symbol
+from Rattle.unsatcert.types use dimacs-Kind as Kind, dimacs-Phase as Phase, dimacs-Reader as State
+from Rattle.unsatcert.types.dimacs-Kind use Comment, Telling, Unseen
+from Rattle.unsatcert.types.dimacs-Phase use Heading, Reading
+
+-- The `?` of the program.
+abbrev pub and_then : {A B : Type 0} → Option A → (A → Option B) → Option B
+and_then none _ = none
+and_then (some x) next = next x
+
+abbrev pub start : State
+start = record { kind = Unseen; phase = Heading []; clause = []; formula = [] }
+
+abbrev pub on_symbol : State → ℕ → Symbol → Option State
+on_symbol s _ ends = some (record s { clause = []; formula = s.formula ++ [ s.clause ] })
+on_symbol s variables (literal l) = cond (leb l.variable variables) (some (record s { clause = s.clause ++ [ l ] })) none
+
+abbrev pub on_telling_word : State → Phase → Word → Option State
+on_telling_word s (Heading line) word = some (record s { phase = Heading (line ++ [ word ]) })
+on_telling_word s (Reading variables _) word = and_then (symbol word) (on_symbol s variables)
+
+abbrev pub on_first_word : State → Bool → Word → Option State
+on_first_word s true word = on_telling_word (record s { kind = Telling }) s.phase word
+on_first_word s false word = some (record s { kind = Comment })
+
+abbrev pub on_word_of : State → Kind → Word → Option State
+on_word_of s Unseen word = on_first_word s (is_content [ word ]) word
+on_word_of s Comment word = some s
+on_word_of s Telling word = on_telling_word s s.phase word
+
+abbrev pub on_word : State → Word → Option State
+on_word s [] = some s
+on_word s (byte ∷ rest) = on_word_of s s.kind (byte ∷ rest)
+
+abbrev pub same_text : Text → Text → Bool
+same_text [] [] = true
+same_text [] (_ ∷ _) = false
+same_text (_ ∷ _) [] = false
+same_text (x ∷ xs) (y ∷ ys) = eqb x y && same_text xs ys
+
+abbrev pub header : Line → Option Phase
+header (p ∷ cnf ∷ variables ∷ count ∷ []) =
+  cond (same_text p p_word && same_text cnf cnf_word)
+    (and_then (number variables) (λ v. and_then (number count) (λ n. some (Reading v n)))) none
+header _ = none
+
+abbrev pub end_telling : State → Phase → Option State
+end_telling s (Heading line) = and_then (header line) (λ phase. some (record s { kind = Unseen; phase = phase }))
+end_telling s (Reading _ _) = some (record s { kind = Unseen })
+
+abbrev pub end_line_of : State → Kind → Option State
+end_line_of s Unseen = some s
+end_line_of s Comment = some (record s { kind = Unseen })
+end_line_of s Telling = end_telling s s.phase
+
+abbrev pub end_line : State → Option State
+end_line s = end_line_of s s.kind
+
+abbrev pub finish_of : State → Phase → Clause → Option Formula
+finish_of s (Heading _) _ = none
+finish_of s (Reading _ _) (_ ∷ _) = none
+finish_of s (Reading _ count) [] = cond (eqb (length s.formula) count) (some s.formula) none
+
+abbrev pub finish : State → Option Formula
+finish s = finish_of s s.phase s.clause
+
+-- A 13 at the end of a word is dropped if a 10 follows.
+abbrev pub without_return : Word → Word
+without_return [] = []
+without_return (byte ∷ []) = cond (eqb byte 13) [] [ byte ]
+without_return (byte ∷ next ∷ rest) = byte ∷ without_return (next ∷ rest)
+
+abbrev pub read : State → Word → Text → Option Formula
+read s word [] = and_then (on_word s word) (λ t. and_then (end_line t) finish)
+read s word (byte ∷ rest) =
+  cond (is_newline byte)
+    (and_then (on_word s (without_return word)) (λ t. and_then (end_line t) (λ u. read u [] rest)))
+    (cond (is_blank byte) (and_then (on_word s word) (λ t. read t [] rest)) (read s (word ++ [ byte ]) rest))

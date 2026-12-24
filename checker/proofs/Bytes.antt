@@ -1,0 +1,243 @@
+-- Reading bytes, as the program does, is reading lines of words, as the description does.
+from Prim.Native.Nat use ℕ
+from native.Bool use eqb
+from std.Bool use Bool, cond, false, false≢true, true, ◌&&◌
+from std.List use List, [], append-nil, append_assoc, map, ◌++◌, ◌∷◌
+from std.Option use Option, none, some
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+from Rattle.unsatcert.specs use Formula
+from Rattle.unsatcert.specs.Dimacs use
+  Line, Text, Word, is_blank, is_newline, is_word, keep, onto, split, unix, words
+from Rattle.unsatcert.specs.Reading use and_then, end_line, finish, on_word, read, start, without_return
+from Rattle.unsatcert.types use dimacs-Reader as State
+
+abbrev pub on_words : State → Line → Option State
+on_words s [] = some s
+on_words s (word ∷ rest) = and_then (on_word s word) (λ t. on_words t rest)
+
+abbrev pub on_lines : State → List Line → Option Formula
+on_lines s [] = finish s
+on_lines s (line ∷ rest) = and_then (on_words s line) (λ t. and_then (end_line t) (λ u. on_lines u rest))
+
+and_then_assoc : {A B C : Type 0} (o : Option A) (f : A → Option B) (g : B → Option C) →
+  and_then (and_then o f) g ≡ and_then o (λ x. and_then (f x) g)
+and_then_assoc none f g = refl
+and_then_assoc (some x) f g = refl
+
+and_then_cong : {A B : Type 0} (o : Option A) (f g : A → Option B) → ((x : A) → f x ≡ g x) → and_then o f ≡ and_then o g
+and_then_cong none f g same = refl
+and_then_cong (some x) f g same = same x
+
+-- The bytes of a word: no line ends, no blanks.
+abbrev Plain : Word → Type 0
+Plain [] = Unit
+Plain (byte ∷ rest) = (is_newline byte ≡ false) × (is_blank byte ≡ false) × Plain rest
+
+plain_push : (word : Word) (byte : ℕ) → Plain word → is_newline byte ≡ false → is_blank byte ≡ false → Plain (word ++ [ byte ])
+plain_push [] byte _ a b = (a, b, tt)
+plain_push (x ∷ rest) byte plain a b = (plain.0, plain.1, plain_push rest byte plain.2 a b)
+
+plain_return : (word : Word) → Plain word → Plain (without_return word)
+plain_return [] plain = plain
+plain_return (byte ∷ []) plain = go (eqb byte 13)
+  where
+    go : (t : Bool) → Plain (cond t [] [ byte ])
+    go true = tt
+    go false = plain
+plain_return (byte ∷ next ∷ rest) plain = (plain.0, plain.1, plain_return (next ∷ rest) plain.2)
+
+blank_is_no_return : (byte : ℕ) → is_blank byte ≡ true → eqb byte 13 ≡ false
+blank_is_no_return byte blank = grind
+
+unix_plain : (word : Word) → Plain word → unix word ≡ word
+unix_plain [] _ = refl
+unix_plain (byte ∷ []) plain = go (eqb byte 13)
+  where
+    go : (t : Bool) → cond (t && false) [] [ byte ] ≡ [ byte ]
+    go true = refl
+    go false = refl
+unix_plain (byte ∷ next ∷ rest) plain =
+  go (eqb byte 13) (is_newline next) plain.2.0 (unix (next ∷ rest)) (unix_plain (next ∷ rest) plain.2)
+  where
+    go : (t n : Bool) → n ≡ false → (u : Text) → u ≡ next ∷ rest → cond (t && n) u (byte ∷ u) ≡ byte ∷ next ∷ rest
+    go true true e _ _ = absurd (false≢true (sym e))
+    go true false _ _ same = ap (λ u. byte ∷ u) same
+    go false _ _ _ same = ap (λ u. byte ∷ u) same
+
+-- A plain word before a byte that is no line end stays as it is.
+unix_word : (word : Word) (byte : ℕ) (rest : Text) → Plain word → is_newline byte ≡ false →
+  unix (word ++ byte ∷ rest) ≡ word ++ unix (byte ∷ rest)
+unix_word [] byte rest _ _ = refl
+unix_word (x ∷ []) byte rest plain other = go (eqb x 13) (is_newline byte) other
+  where
+    go : (t n : Bool) → n ≡ false → cond (t && n) (unix (byte ∷ rest)) (x ∷ unix (byte ∷ rest)) ≡ x ∷ unix (byte ∷ rest)
+    go true true e = absurd (false≢true (sym e))
+    go true false _ = refl
+    go false _ _ = refl
+unix_word (x ∷ y ∷ word) byte rest plain other =
+  go (eqb x 13) (is_newline y) plain.2.0 (unix ((y ∷ word) ++ byte ∷ rest)) (unix_word (y ∷ word) byte rest plain.2 other)
+  where
+    go : (t n : Bool) → n ≡ false → (u : Text) → u ≡ (y ∷ word) ++ unix (byte ∷ rest) →
+      cond (t && n) u (x ∷ u) ≡ x ∷ ((y ∷ word) ++ unix (byte ∷ rest))
+    go true true e _ _ = absurd (false≢true (sym e))
+    go true false _ _ same = ap (λ u. x ∷ u) same
+    go false _ _ _ same = ap (λ u. x ∷ u) same
+
+unix_blank : (word : Word) (byte : ℕ) (rest : Text) → Plain word → is_newline byte ≡ false → is_blank byte ≡ true →
+  unix (word ++ byte ∷ rest) ≡ word ++ byte ∷ unix rest
+unix_blank word byte rest plain other blank =
+  unix_word word byte rest plain other ∙ ap (λ t. word ++ t) (rw (blank_is_no_return byte blank) refl)
+
+unix_newline : (word : Word) (byte : ℕ) (rest : Text) → Plain word → is_newline byte ≡ true →
+  unix (word ++ byte ∷ rest) ≡ without_return word ++ byte ∷ unix rest
+unix_newline [] byte rest _ newline = let no_return : eqb byte 13 ≡ false = grind only newline in rw no_return refl
+unix_newline (x ∷ []) byte rest plain newline =
+  go (eqb x 13) (is_newline byte) newline (unix (byte ∷ rest)) (unix_newline [] byte rest tt newline)
+  where
+    go : (t n : Bool) → n ≡ true → (u : Text) → u ≡ byte ∷ unix rest →
+      cond (t && n) u (x ∷ u) ≡ cond t [] [ x ] ++ byte ∷ unix rest
+    go true true _ _ same = same
+    go true false e _ _ = absurd (false≢true e)
+    go false _ _ _ same = ap (λ u. x ∷ u) same
+unix_newline (x ∷ y ∷ word) byte rest plain newline =
+  go (eqb x 13) (is_newline y) plain.2.0 (unix ((y ∷ word) ++ byte ∷ rest)) (unix_newline (y ∷ word) byte rest plain.2 newline)
+  where
+    go : (t n : Bool) → n ≡ false → (u : Text) → u ≡ without_return (y ∷ word) ++ byte ∷ unix rest →
+      cond (t && n) u (x ∷ u) ≡ x ∷ (without_return (y ∷ word) ++ byte ∷ unix rest)
+    go true true e _ _ = absurd (false≢true (sym e))
+    go true false _ _ same = ap (λ u. x ∷ u) same
+    go false _ _ _ same = ap (λ u. x ∷ u) same
+
+-- Splitting at bytes that a word does not have.
+abbrev prefixed : Word → List Text → List Text
+prefixed word [] = [ word ]
+prefixed word (piece ∷ pieces) = (word ++ piece) ∷ pieces
+
+abbrev Free : (ℕ → Bool) → Word → Type 0
+Free _ [] = Unit
+Free is_separator (byte ∷ rest) = (is_separator byte ≡ false) × Free is_separator rest
+
+free_newline : (word : Word) → Plain word → Free is_newline word
+free_newline [] _ = tt
+free_newline (_ ∷ rest) plain = (plain.0, free_newline rest plain.2)
+
+free_blank : (word : Word) → Plain word → Free is_blank word
+free_blank [] _ = tt
+free_blank (_ ∷ rest) plain = (plain.1, free_blank rest plain.2)
+
+prefixed_nothing : (is_separator : ℕ → Bool) (text : Text) → prefixed [] (split is_separator text) ≡ split is_separator text
+prefixed_nothing p [] = refl
+prefixed_nothing p (byte ∷ rest) = go (p byte) (split p rest)
+  where
+    go : (t : Bool) (pieces : List Text) → prefixed [] (cond t ([] ∷ pieces) (onto byte pieces)) ≡ cond t ([] ∷ pieces) (onto byte pieces)
+    go true _ = refl
+    go false [] = refl
+    go false (_ ∷ _) = refl
+
+onto_prefixed : (byte : ℕ) (word : Word) (pieces : List Text) → onto byte (prefixed word pieces) ≡ prefixed (byte ∷ word) pieces
+onto_prefixed byte word [] = refl
+onto_prefixed byte word (_ ∷ _) = refl
+
+split_word : (is_separator : ℕ → Bool) (word : Word) (text : Text) → Free is_separator word →
+  split is_separator (word ++ text) ≡ prefixed word (split is_separator text)
+split_word p [] text _ = sym (prefixed_nothing p text)
+split_word p (byte ∷ rest) text free =
+  rw (free.0) (ap (onto byte) (split_word p rest text free.1) ∙ onto_prefixed byte rest (split p text))
+
+split_at_separator : (is_separator : ℕ → Bool) (word : Word) (byte : ℕ) (text : Text) → Free is_separator word →
+  is_separator byte ≡ true → split is_separator (word ++ byte ∷ text) ≡ word ∷ split is_separator text
+split_at_separator p word byte text free separates =
+  split_word p word (byte ∷ text) free
+  ∙ rw separates (ap (λ w. w ∷ split p text) (append-nil word))
+
+split_alone : (is_separator : ℕ → Bool) (word : Word) → Free is_separator word → split is_separator word ≡ [ word ]
+split_alone p word free =
+  ap (split p) (sym (append-nil word)) ∙ split_word p word [] free ∙ ap (λ w. [ w ]) (append-nil word)
+
+on_first : (s : State) (word : Word) (pieces : List Text) →
+  on_words s (keep is_word (word ∷ pieces)) ≡ and_then (on_word s word) (λ t. on_words t (keep is_word pieces))
+on_first s [] pieces = refl
+on_first s (_ ∷ _) pieces = refl
+
+abbrev line_of : State → Line → (State → Option Formula) → Option Formula
+line_of s line next = and_then (on_words s line) (λ t. and_then (end_line t) next)
+
+line_alone : (s : State) (word : Word) (next : State → Option Formula) → Plain word →
+  line_of s (words word) next ≡ and_then (on_word s word) (λ t. and_then (end_line t) next)
+line_alone s word next plain =
+  ap (λ pieces. line_of s (keep is_word pieces) next) (split_alone is_blank word (free_blank word plain))
+  ∙ ap (λ o. and_then o (λ t. and_then (end_line t) next)) (on_first s word [])
+  ∙ and_then_assoc (on_word s word) some (λ t. and_then (end_line t) next)
+
+abbrev lines_of : Text → List Line
+lines_of text = map words (split is_newline (unix text))
+
+-- There is always a first piece.
+first_piece : (is_separator : ℕ → Bool) (text : Text) → (first : Text) × (others : List Text) × (split is_separator text ≡ first ∷ others)
+first_piece p [] = ([], [], refl)
+first_piece p (byte ∷ rest) = go (p byte) (split p rest)
+  where
+    go : (t : Bool) (pieces : List Text) → (first : Text) × (others : List Text) × (cond t ([] ∷ pieces) (onto byte pieces) ≡ first ∷ others)
+    go true pieces = ([], pieces, refl)
+    go false [] = ([ byte ], [], refl)
+    go false (piece ∷ pieces) = (byte ∷ piece, pieces, refl)
+
+line_after_blank : (s : State) (word : Word) (byte : ℕ) (piece : Text) (next : State → Option Formula) → Plain word → is_blank byte ≡ true →
+  line_of s (words (word ++ byte ∷ piece)) next ≡ and_then (on_word s word) (λ t. line_of t (words piece) next)
+line_after_blank s word byte piece next plain blank =
+  ap (λ pieces. line_of s (keep is_word pieces) next) (split_at_separator is_blank word byte piece (free_blank word plain) blank)
+  ∙ ap (λ o. and_then o (λ t. and_then (end_line t) next)) (on_first s word (split is_blank piece))
+  ∙ and_then_assoc (on_word s word) (λ t. on_words t (words piece)) (λ t. and_then (end_line t) next)
+
+read_blank : (s : State) (word : Word) (byte : ℕ) (rest : Text) → Plain word → is_newline byte ≡ false → is_blank byte ≡ true →
+  ((t : State) → read t [] rest ≡ on_lines t (lines_of rest)) →
+  and_then (on_word s word) (λ t. read t [] rest) ≡ on_lines s (lines_of (word ++ byte ∷ rest))
+read_blank s word byte rest plain other blank later =
+  and_then_cong (on_word s word) _ _ (λ t. later t ∙ ap (λ pieces. on_lines t (map words pieces)) view.2)
+  ∙ sym (line_after_blank s word byte view.0 (λ u. on_lines u (map words view.1)) plain blank)
+  ∙ sym (ap (λ pieces. on_lines s (map words pieces)) cut)
+  where
+    view : (first : Text) × (others : List Text) × (split is_newline (unix rest) ≡ first ∷ others)
+    view = first_piece is_newline (unix rest)
+    cut : split is_newline (unix (word ++ byte ∷ rest)) ≡ (word ++ byte ∷ view.0) ∷ view.1
+    cut = ap (split is_newline) (unix_blank word byte rest plain other blank)
+      ∙ split_word is_newline word (byte ∷ unix rest) (free_newline word plain)
+      ∙ rw other (ap (λ pieces. prefixed word (onto byte pieces)) view.2)
+
+read_newline : (s : State) (word : Word) (byte : ℕ) (rest : Text) → Plain word → is_newline byte ≡ true →
+  ((t : State) → read t [] rest ≡ on_lines t (lines_of rest)) →
+  and_then (on_word s (without_return word)) (λ t. and_then (end_line t) (λ u. read u [] rest))
+    ≡ on_lines s (lines_of (word ++ byte ∷ rest))
+read_newline s word byte rest plain newline later =
+  and_then_cong (on_word s (without_return word)) _ _ (λ t. and_then_cong (end_line t) _ _ later)
+  ∙ sym (line_alone s (without_return word) (λ u. on_lines u (lines_of rest)) (plain_return word plain))
+  ∙ sym (ap (λ pieces. on_lines s (map words pieces)) cut)
+  where
+    cut : split is_newline (unix (word ++ byte ∷ rest)) ≡ without_return word ∷ split is_newline (unix rest)
+    cut = ap (split is_newline) (unix_newline word byte rest plain newline)
+      ∙ split_at_separator is_newline (without_return word) byte (unix rest)
+          (free_newline (without_return word) (plain_return word plain)) newline
+
+-- With a word begun, the bytes of that word stand before the text.
+read_with_word : (s : State) (word : Word) (text : Text) → Plain word → read s word text ≡ on_lines s (lines_of (word ++ text))
+read_with_word s word [] plain =
+  sym (line_alone s word finish plain)
+  ∙ ap (λ pieces. on_lines s (map words pieces))
+      (sym (ap (split is_newline) (ap unix (append-nil word) ∙ unix_plain word plain) ∙ split_alone is_newline word (free_newline word plain)))
+read_with_word s word (byte ∷ rest) plain =
+  step (λ t. read_with_word t [] rest tt) (λ more. read_with_word s (word ++ [ byte ]) rest more)
+    (is_newline byte) (is_blank byte) refl refl
+  where
+    step : ((t : State) → read t [] rest ≡ on_lines t (lines_of rest)) →
+      (Plain (word ++ [ byte ]) → read s (word ++ [ byte ]) rest ≡ on_lines s (lines_of ((word ++ [ byte ]) ++ rest))) →
+      (n b : Bool) → is_newline byte ≡ n → is_blank byte ≡ b →
+      cond n (and_then (on_word s (without_return word)) (λ t. and_then (end_line t) (λ u. read u [] rest)))
+        (cond b (and_then (on_word s word) (λ u. read u [] rest)) (read s (word ++ [ byte ]) rest))
+      ≡ on_lines s (lines_of (word ++ byte ∷ rest))
+    step later longer true _ newline _ = read_newline s word byte rest plain newline later
+    step later longer false true other blank = read_blank s word byte rest plain other blank later
+    step later longer false false other full =
+      longer (plain_push word byte plain other full) ∙ ap (λ text. on_lines s (lines_of text)) (append_assoc word [ byte ] rest)
+
+pub read_is_lines : (text : Text) → read start [] text ≡ on_lines start (map words (split is_newline (unix text)))
+read_is_lines text = read_with_word start [] text tt

@@ -1,0 +1,50 @@
+-- The description accepts the files that it should, and says what they say.
+from std.Bool use false, true
+from std.List use [], ◌++◌, ◌∷◌
+from std.Option use none, some
+from std.Path use refl, ◌≡◌
+from Rattle.unsatcert.specs use Formula
+from Rattle.unsatcert.specs.Dimacs use Dimacs, Text, symbol
+from Rattle.unsatcert.specs.Reading use read, start
+
+-- "c no\np cnf 3 2\n1 -3 0\r\n2 3\n-1 0\n"
+abbrev sample : Text
+sample =
+  [ 99, 32, 110, 111, 10, 112, 32, 99, 110, 102, 32, 51, 32, 50, 10, 49, 32, 45, 51, 32, 48, 13, 10,
+    50, 32, 51, 10, 45, 49, 32, 48, 10 ]
+
+abbrev sample_formula : Formula
+sample_formula =
+  [ [ record { variable = 1; negated = false }, record { variable = 3; negated = true } ],
+    [ record { variable = 2; negated = false }, record { variable = 3; negated = false }, record { variable = 1; negated = true } ] ]
+
+pub sample_is_dimacs : Dimacs sample sample_formula
+sample_is_dimacs = record {
+  variables = 3;
+  variables_word = [ 51 ];
+  clauses_word = [ 50 ];
+  body = [ [ [ 49 ], [ 45, 51 ], [ 48 ] ], [ [ 50 ], [ 51 ] ], [ [ 45, 49 ], [ 48 ] ] ];
+  layout = refl;
+  variable_count = refl;
+  clause_count = refl;
+  clauses = refl;
+  in_range = refl;
+}
+
+-- A number that is glued to something else is no number, and a 13 inside a line glues.
+pub glued : (symbol [ 49, 45, 50 ] ≡ none) × (symbol [ 49, 13 ] ≡ none) × (symbol [ 43, 49 ] ≡ none) × (symbol [ 45 ] ≡ none)
+glued = (refl, refl, refl, refl)
+
+-- The reader reads the sample as the description does, and refuses what the description does not cover.
+pub sample_is_read : read start [] sample ≡ some sample_formula
+sample_is_read = refl
+
+-- "p cnf 1 1\n1\n": the last clause has no 0. "p cnf 1 2\n1 0\n": one clause of two. "p cnf 1 1\n2 0\n": x2 is out of range.
+-- "1 0\n": no header. "p cnf 1 1\n1 0 %\n": a tail that some old benchmark files have.
+pub refused :
+  (read start [] ([ 112, 32, 99, 110, 102, 32, 49, 32, 49, 10 ] ++ [ 49, 10 ]) ≡ none)
+  × (read start [] ([ 112, 32, 99, 110, 102, 32, 49, 32, 50, 10 ] ++ [ 49, 32, 48, 10 ]) ≡ none)
+  × (read start [] ([ 112, 32, 99, 110, 102, 32, 49, 32, 49, 10 ] ++ [ 50, 32, 48, 10 ]) ≡ none)
+  × (read start [] [ 49, 32, 48, 10 ] ≡ none)
+  × (read start [] ([ 112, 32, 99, 110, 102, 32, 49, 32, 49, 10 ] ++ [ 49, 32, 48, 32, 37, 10 ]) ≡ none)
+refused = (refl, refl, refl, refl, refl)

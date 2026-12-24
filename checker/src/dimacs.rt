@@ -1,5 +1,11 @@
 //! Reads a formula in DIMACS text, byte after byte. `specs/Dimacs.antt` says what such a text describes.
 
+ghost {
+    from Rattle.unsatcert.specs.Dimacs use Dimacs, ends, literal, number, symbol };
+ghost {
+    from Rattle.unsatcert.specs.Reading use end_line, finish, header, on_telling_word, on_word, without_return
+};
+
 use crate::{Clause, Formula, Literal};
 use std::fmt::{self, Display, Formatter};
 
@@ -62,7 +68,9 @@ struct Reader {
 }
 
 /// The formula of a DIMACS text. An `Err` says what this reader does not accept, not that no other would.
-pub fn read_dimacs(bytes: &[u8]) -> Result<Formula, NotDimacs> {
+pub fn read_dimacs(bytes: &[u8]) -> Result<Formula, NotDimacs>
+    ensures { (formula : specs.Formula) → result ≡ Ok formula → Dimacs bytes.now formula }
+{
     let mut reader = Reader { kind: Kind::Unseen, phase: Phase::Heading(Vec::new()), clause: Vec::new(), formula: Vec::new() };
     let mut start = 0;
     let mut index = 0;
@@ -84,7 +92,9 @@ pub fn read_dimacs(bytes: &[u8]) -> Result<Formula, NotDimacs> {
 }
 
 /// A carriage return belongs to the line end only right before a line feed.
-fn without_return(word: &[u8]) -> &[u8] {
+fn without_return(word: &[u8]) -> &[u8]
+    ensures { result.now ≡ without_return word.now }
+{
     if !word.is_empty() && word[word.len() - 1] == b'\r' {
         return &word[..word.len() - 1];
     }
@@ -92,7 +102,9 @@ fn without_return(word: &[u8]) -> &[u8] {
 }
 
 /// Two blanks in a row have an empty word between them, which says nothing.
-fn on_word(reader: &mut Reader, word: &[u8]) -> Result<(), NotDimacs> {
+fn on_word(reader: &mut Reader, word: &[u8]) -> Result<(), NotDimacs>
+    ensures { result ≡ Ok tt → on_word reader.old word.now ≡ Some reader.new }
+{
     if word.is_empty() {
         return Ok(());
     }
@@ -112,6 +124,7 @@ fn on_word(reader: &mut Reader, word: &[u8]) -> Result<(), NotDimacs> {
 
 fn on_telling_word(reader: &mut Reader, word: &[u8]) -> Result<(), NotDimacs>
     requires { 0 < length word.now }
+    ensures { result ≡ Ok tt → on_telling_word reader.old reader.old.phase word.now ≡ Some reader.new }
 {
     let variables = match &mut reader.phase {
         Phase::Heading(line) => {
@@ -120,11 +133,10 @@ fn on_telling_word(reader: &mut Reader, word: &[u8]) -> Result<(), NotDimacs>
         }
         Phase::Reading { variables, .. } => *variables,
     };
-    let literal = read_literal(word)?;
-    if literal.variable == 0 {
+    let Some(literal) = read_literal(word)? else {
         reader.formula.push(core::mem::take(&mut reader.clause));
         return Ok(());
-    }
+    };
     if literal.variable > variables {
         return Err(NotDimacs::VariableAboveHeader);
     }
@@ -132,14 +144,17 @@ fn on_telling_word(reader: &mut Reader, word: &[u8]) -> Result<(), NotDimacs>
     Ok(())
 }
 
-/// The variable 0 stands for the end of a clause.
-fn read_literal(word: &[u8]) -> Result<Literal, NotDimacs>
+/// `None` is the 0 at the end of a clause.
+fn read_literal(word: &[u8]) -> Result<Option<Literal>, NotDimacs>
     requires { 0 < length word.now }
+    ensures end { result ≡ Ok None → symbol word.now ≡ Some ends }
+    ensures one { (l : types.Literal) → result ≡ Ok (Some l) → symbol word.now ≡ Some (literal l) }
 {
     let negated = word[0] == b'-';
     let digits = if negated { &word[1..] } else { word };
     match read_number(digits) {
-        Ok(variable) => Ok(Literal { variable, negated }),
+        Ok(0) => Ok(None),
+        Ok(variable) => Ok(Some(Literal { variable, negated })),
         Err(NotANumber::TooLarge) => Err(NotDimacs::VariableAboveHeader),
         Err(NotANumber::NoDigits) => Err(if word[0] == b'%' { NotDimacs::PercentLine } else { NotDimacs::NotALiteral }),
     }
@@ -150,7 +165,9 @@ enum NotANumber {
     TooLarge,
 }
 
-fn read_number(word: &[u8]) -> Result<u32, NotANumber> {
+fn read_number(word: &[u8]) -> Result<u32, NotANumber>
+    ensures { (n : ℕ) → result ≡ Ok n → number word.now ≡ Some n }
+{
     if word.is_empty() {
         return Err(NotANumber::NoDigits);
     }
@@ -168,7 +185,9 @@ fn read_number(word: &[u8]) -> Result<u32, NotANumber> {
     Ok(value)
 }
 
-fn end_line(reader: &mut Reader) -> Result<(), NotDimacs> {
+fn end_line(reader: &mut Reader) -> Result<(), NotDimacs>
+    ensures { result ≡ Ok tt → end_line reader.old ≡ Some reader.new }
+{
     if let Kind::Telling = reader.kind {
         if let Phase::Heading(line) = &reader.phase {
             let header = read_header(line)?;
@@ -179,14 +198,18 @@ fn end_line(reader: &mut Reader) -> Result<(), NotDimacs> {
     Ok(())
 }
 
-fn read_header(line: &[Vec<u8>]) -> Result<Phase, NotDimacs> {
+fn read_header(line: &[Vec<u8>]) -> Result<Phase, NotDimacs>
+    ensures { (phase : types.dimacs-Phase) → result ≡ Ok phase → header line.now ≡ Some phase }
+{
     if line.len() != 4 || line[0] != b"p" || line[1] != b"cnf" {
         return Err(NotDimacs::NoHeader);
     }
     Ok(Phase::Reading { variables: read_count(&line[2])?, clauses: read_count(&line[3])? })
 }
 
-fn read_count(word: &[u8]) -> Result<u32, NotDimacs> {
+fn read_count(word: &[u8]) -> Result<u32, NotDimacs>
+    ensures { (n : ℕ) → result ≡ Ok n → number word.now ≡ Some n }
+{
     match read_number(word) {
         Ok(count) => Ok(count),
         Err(NotANumber::NoDigits) => Err(NotDimacs::NoHeader),
@@ -194,7 +217,9 @@ fn read_count(word: &[u8]) -> Result<u32, NotDimacs> {
     }
 }
 
-fn finish(reader: Reader) -> Result<Formula, NotDimacs> {
+fn finish(reader: Reader) -> Result<Formula, NotDimacs>
+    ensures { (formula : specs.Formula) → result ≡ Ok formula → finish reader ≡ Some formula }
+{
     let Reader { kind: _, phase, clause, formula } = reader;
     let Phase::Reading { variables: _, clauses } = phase else {
         return Err(NotDimacs::NoHeader);

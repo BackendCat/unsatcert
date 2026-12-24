@@ -1,8 +1,22 @@
--- Stands in for the module that the compiler generates from `src/lib.rt`, so that AnTT alone can check the lemmas.
+-- Stands in for the module that the compiler generates from `src/`, so that AnTT alone can check the lemmas.
 -- A build of the crate never reads this file.
 from Prim.Native.Nat use ℕ
 from std.Bool use Bool
+from std.List use List
 
 pub record Literal : Type 0 where
   pub variable : ℕ
   pub negated : Bool
+
+pub data dimacs-Kind : Type 0 where
+  Unseen Comment Telling : dimacs-Kind
+
+pub data dimacs-Phase : Type 0 where
+  Heading : List (List ℕ) → dimacs-Phase
+  Reading : (variables clauses : ℕ) → dimacs-Phase
+
+pub record dimacs-Reader : Type 0 where
+  pub kind : dimacs-Kind
+  pub phase : dimacs-Phase
+  pub clause : List Literal
+  pub formula : List (List Literal)

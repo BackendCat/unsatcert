@@ -1,0 +1,81 @@
+-- The byte loop of `read_dimacs`: it holds the word begun as the bytes from `start` to `index`.
+from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌-◌, ◌≤◌
+from native.Bool use eqb
+from native.List use
+  drop, drop-append_of_le, drop_of_length-le, get_elem?, length, length-take, length-take_of_le, take
+from std.Bool use Bool, cond, false, true, ◌&&◌
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Option use Option, none, some
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use at_bound, take_next
+from Rattle.core.specs.Sequences.Slice use between
+from Rattle.unsatcert.specs use Formula
+from Rattle.unsatcert.specs.Dimacs use Line, Text, Word, cnf_word, number, p_word
+from Rattle.unsatcert.specs.Reading use
+  and_then, end_line, finish, header, on_word, read, without_return
+from Rattle.unsatcert.types use dimacs-Reader as State
+from Rattle.unsatcert.types.dimacs-Phase use Reading
+
+pub nothing_between : (index : ℕ) (bytes : Text) → between bytes index index ≡ []
+nothing_between index bytes = drop_of_length-le (take index bytes) (grind (length-take index bytes))
+
+pub one_more_between : (start index : ℕ) (bytes : Text) (byte : ℕ) → start ≤ index → get_elem? bytes index ≡ some byte →
+  between bytes start (index + 1) ≡ between bytes start index ++ [ byte ]
+one_more_between start index bytes byte before at =
+  let inside = at_bound bytes index at in
+  let taken = length-take_of_le index bytes omega in
+  ap (drop start) (take_next bytes index at) ∙ drop-append_of_le start (take index bytes) [ byte ] (omega)
+
+pub at_newline : (s t u : State) (word : Word) (byte : ℕ) (rest : Text) → byte ≡ 10 →
+  on_word s (without_return word) ≡ some t → end_line t ≡ some u → read s word (byte ∷ rest) ≡ read u [] rest
+at_newline s t u word byte rest is_newline worded ended =
+  ap (λ b. read s word (b ∷ rest)) is_newline
+  ∙ ap (λ o. and_then o (λ v. and_then (end_line v) (λ w. read w [] rest))) worded
+  ∙ ap (λ o. and_then o (λ w. read w [] rest)) ended
+
+pub at_space : (s t : State) (word : Word) (rest : Text) → on_word s word ≡ some t → read s word (32 ∷ rest) ≡ read t [] rest
+at_space s t word rest worded = ap (λ o. and_then o (λ v. read v [] rest)) worded
+
+pub at_tab : (s t : State) (word : Word) (rest : Text) → on_word s word ≡ some t → read s word (9 ∷ rest) ≡ read t [] rest
+at_tab s t word rest worded = ap (λ o. and_then o (λ v. read v [] rest)) worded
+
+pub in_word : (s : State) (word : Word) (byte : ℕ) (rest : Text) → eqb byte 10 ≡ false → eqb byte 32 ≡ false → eqb byte 9 ≡ false →
+  read s word (byte ∷ rest) ≡ read s (word ++ [ byte ]) rest
+in_word s word byte rest no_newline no_space no_tab = rw (no_newline, no_space, no_tab) refl
+
+pub at_end : (s t u : State) (word : Word) → on_word s word ≡ some t → end_line t ≡ some u → read s word [] ≡ finish u
+at_end s t u word worded ended =
+  ap (λ o. and_then o (λ v. and_then (end_line v) finish)) worded ∙ ap (λ o. and_then o finish) ended
+
+-- A 13 at the end of a word.
+
+pub return_dropped : (word : Word) → get_elem? word (length word - 1) ≡ some 13 → take (length word - 1) word ≡ without_return word
+return_dropped [] at = absurd (grind only at)
+return_dropped (byte ∷ []) at = let is : byte ≡ 13 = grind only at in rw is refl
+return_dropped (byte ∷ next ∷ rest) at =
+  let shorter : get_elem? (next ∷ rest) (length (next ∷ rest) - 1) ≡ some 13 = grind only at in
+  let one_less : length (byte ∷ next ∷ rest) - 1 ≡ suc (length (next ∷ rest) - 1) = omega in
+  ap (λ n. take n (byte ∷ next ∷ rest)) one_less ∙ ap (λ w. byte ∷ w) (return_dropped (next ∷ rest) shorter)
+
+pub return_kept : (word : Word) (byte : ℕ) → get_elem? word (length word - 1) ≡ some byte → eqb byte 13 ≡ false → word ≡ without_return word
+return_kept [] byte at _ = refl
+return_kept (first ∷ []) byte at other = let is : first ≡ byte = grind only at in rw (is, other) refl
+return_kept (first ∷ next ∷ rest) byte at other =
+  let shorter : get_elem? (next ∷ rest) (length (next ∷ rest) - 1) ≡ some byte = grind only at in
+  ap (λ w. first ∷ w) (return_kept (next ∷ rest) byte shorter other)
+
+-- The four words of a header.
+pub header_is : (line : Line) (v n : Word) (variables clauses : ℕ) → length line ≡ 4 →
+  get_elem? line 0 ≡ some p_word → get_elem? line 1 ≡ some cnf_word → get_elem? line 2 ≡ some v → get_elem? line 3 ≡ some n →
+  number v ≡ some variables → number n ≡ some clauses → header line ≡ some (Reading variables clauses)
+header_is [] v n _ _ four _ _ _ _ _ _ = absurd (grind only four)
+header_is (_ ∷ []) v n _ _ four _ _ _ _ _ _ = absurd (grind only four)
+header_is (_ ∷ _ ∷ []) v n _ _ four _ _ _ _ _ _ = absurd (grind only four)
+header_is (_ ∷ _ ∷ _ ∷ []) v n _ _ four _ _ _ _ _ _ = absurd (grind only four)
+header_is (_ ∷ _ ∷ _ ∷ _ ∷ _ ∷ _) v n _ _ four _ _ _ _ _ _ = absurd (grind only four)
+header_is (p ∷ cnf ∷ a ∷ b ∷ []) v n variables clauses _ one two three four is_v is_n =
+  let is_p : p ≡ p_word = grind only one in
+  let is_cnf : cnf ≡ cnf_word = grind only two in
+  let is_a : a ≡ v = grind only three in
+  let is_b : b ≡ n = grind only four in
+  rw (is_p, is_cnf, is_a, is_b, is_v, is_n) refl

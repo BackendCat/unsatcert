@@ -1,9 +1,13 @@
 from RattleGenerated.Prelude use ThisTarget
 mod proofs ⦃this_target : ThisTarget⦄ where
 
-from Rattle.core.specs.Lemmas.Auto use auto
+from Rattle.core.specs.Lemmas.Auto use auto, with_lists
+from Rattle.core.specs.Lemmas.Unsafe.Elements use drop_next, is_nil
+from Rattle.core.specs.Sequences.Slice use between
 from Rattle.unsatcert.crate.needs use
-  add_marks-fill-preserved-goal, follows-loop-hint-preserved-goal, follows-loop-literal-preserved-goal,
+  add_marks-fill-preserved-goal, dimacs-read_dimacs-loop-index-preserved-goal, dimacs-read_dimacs-returns-goal,
+  dimacs-read_header-returns-goal, dimacs-without_return-returns-goal, dimacs-without_return-returns-then-word-eq13-goal,
+  follows-loop-hint-preserved-goal, follows-loop-literal-preserved-goal,
   follows-returns-in-Conflict-clause-derived-goal, follows-returns-then-is_false-clause-derived-goal,
   impl-Checker-add-invariant_of-self-2-goal, impl-Checker-add_rat-invariant_of-self-2-goal,
   impl-Checker-new-fill-preserved-goal, impl-Checker-new-invariant_of-result-goal, impl-Checker-new-loop-clause-init-goal,
@@ -12,20 +16,28 @@ from Rattle.unsatcert.crate.needs use
   resolvent-loop-literal-preserved-goal, resolvent-returns-goal, resolvents_follow-returns-clause-joins-goal
 from Rattle.unsatcert.crate.proofs.Chain use
   candidate_head, derive_conflict, derive_unit, entails_empty, formula_head, refuted, store_empty, store_gap, store_push
+from Rattle.unsatcert.crate.proofs.Describing use read_describes
 from Rattle.unsatcert.crate.proofs.Kept use
   below_length, empty_refutes, every_set, follows_joins, keeps_formula, keeps_joined, keeps_within, within_clear, within_gap,
   within_refl
 from Rattle.unsatcert.crate.proofs.Rat use ResolventsFollow, joins_on_first, tautology
+from Rattle.unsatcert.crate.proofs.Scanning use
+  at_end, at_newline, at_space, at_tab, header_is, in_word, nothing_between, one_more_between, return_dropped, return_kept
 from Rattle.unsatcert.crate.proofs.Stamps use forced_records, older_push, older_write, records_write, values_push
 from Rattle.unsatcert.specs use
   AllEntailed, AllFalse, AllFalseBut, CanJoin, Entails, Followed, Forced, Older, Within, clause_holds, formula_holds, values_of,
   without
+from Rattle.unsatcert.specs.Dimacs use cnf_word, number, p_word
+from Rattle.unsatcert.specs.Reading use header, on_word, read, start, without_return
+from Rattle.unsatcert.types use dimacs-Reader
+from Rattle.unsatcert.types.dimacs-Phase use Reading
 from RattleGenerated.Prelude use
-  None, Ok, Some, [], false, inl, inr, length, not, refl, true, ℕ, ◌++◌, ◌+◌, ◌∷◌, ◌≡◌, ◌<◌
-from native.List use get_elem?, lengths, set
+  None, Ok, Some, [], false, inl, inr, length, not, refl, drop, take, true, ℕ, ◌++◌, ◌+◌, ◌-◌, ◌∷◌, ◌≡◌, ◌<◌, ◌≤◌
+from native.List use drop_of_length-le, get_elem?, lengths, set
 from std.Bool use false≢true
 from std.List use append-nil, append_assoc
-from std.Path use subst, sym, ◌∙◌
+from native.Nat use le_refl
+from std.Path use ap, subst, sym, ◌∙◌
 
 pub mod Stamps
 pub mod Chain
@@ -33,6 +45,11 @@ pub mod Kept
 pub mod Rat
 pub mod Examples
 pub mod Headline
+pub mod Bytes
+pub mod Scanning
+pub mod Describing
+pub mod Claim
+pub mod DimacsExamples
 
 pub ruleset default_tactic = (auto, refuted)
 
@@ -290,3 +307,109 @@ resolvent-returns known =
   let done : known.loop-literal.literal-iterator ≡ [] = grind_qf only (known.next.ensures.value, known.in-None.is) in
   sym (append-nil known.loop-literal.joined)
   ∙ subst (λ left. known.loop-literal.joined ++ without known.args.opposite left ≡ known.args.candidate.now ++ without known.args.opposite known.args.stored.now) done known.loop-literal.invariant
+
+-- The DIMACS reader.
+
+pub dimacs-without_return-returns-then-word-eq13 {𝓁} : dimacs-without_return-returns-then-word-eq13-goal {𝓁}
+dimacs-without_return-returns-then-word-eq13 known =
+  let word = known.args.word.now in
+  let cut : known.index.result.now ≡ take (length word - 1) word =
+    grind_qf only (known.index.ensures.value, known.len-then-word-eq13.ensures.value) in
+  let last : get_elem? word (length word - 1) ≡ Some 13 =
+    grind_qf only (known.element-word.is, known.if-word-eq13.is, known.len.ensures.value) in
+  cut ∙ return_dropped word last
+
+pub dimacs-without_return-returns {𝓁} : dimacs-without_return-returns-goal {𝓁}
+dimacs-without_return-returns known =
+  let word = known.args.word.now in
+  elim known.not-then-not-is_empty.branch [
+      inl way ↦
+        let empty : word ≡ [] = is_nil word (grind_qf only (known.is_empty.ensures.value, way.if-not-is_empty.is)) in
+        rw empty refl
+    | inr way ↦ return_kept word way.element-word.value (grind_qf only (way.element-word.is, way.len.ensures.value))
+        (grind_qf only (way.if-word-eq13.is)) ]
+
+pub dimacs-read_header-returns {𝓁} : dimacs-read_header-returns-goal {𝓁}
+dimacs-read_header-returns known phase made =
+  let line = known.args.line.now in
+  let is_p : known.element-line.value ≡ p_word =
+    grind (with_lists, known.eq.ensures.value, known.if-not-eq.is, known.deref.ensures.value) in
+  let is_cnf : known.element-line-2.value ≡ cnf_word =
+    grind (with_lists, known.eq-else-not-eq.ensures.value, known.if-not-eq-else-not-eq.is, known.deref-else-not-eq.ensures.value) in
+  let read : header line ≡ Some (Reading known.in_ok-read_count.field-0 known.in_ok-read_count-2.field-0) =
+    header_is line known.element-line-3.value known.element-line-4.value _ _
+      (grind_qf only (known.len.ensures.value, known.if-len-ne4.is))
+      (known.element-line.is ∙ ap (λ w. Some w) is_p) (known.element-line-2.is ∙ ap (λ w. Some w) is_cnf)
+      known.element-line-3.is known.element-line-4.is
+      (subst (λ w. number w ≡ Some known.in_ok-read_count.field-0) known.deref-2.ensures.value
+        (known.read_count.ensures.value _ known.in_ok-read_count.is))
+      (subst (λ w. number w ≡ Some known.in_ok-read_count-2.field-0) known.deref-3.ensures.value
+        (known.read_count-2.ensures.value _ known.in_ok-read_count-2.is)) in
+  grind_qf only (read, made)
+
+pub dimacs-read_dimacs-loop-index-preserved {𝓁} : dimacs-read_dimacs-loop-index-preserved-goal {𝓁}
+dimacs-read_dimacs-loop-index-preserved known =
+  let bytes = known.args.bytes.now in
+  let s = known.loop-index.reader in
+  let from_here = known.loop-index.start in
+  let i = known.loop-index.index in
+  let byte = known.element-bytes.value in
+  let before = known.loop-index.invariant in
+  let word = between bytes from_here i in
+  let rest = drop (i + 1) bytes in
+  let so_far : read s word (byte ∷ rest) ≡ read start [] bytes =
+    ap (read s word) (sym (drop_next bytes i known.element-bytes.is)) ∙ before.2 in
+  let within : i + 1 ≤ length bytes = grind_qf only (known.loop-index-test.is, known.len.ensures.value) in
+  let fresh_word : (t : dimacs-Reader) → read t [] rest ≡ read t (between bytes (i + 1) (i + 1)) rest =
+    λ t. ap (λ w. read t w rest) (sym (nothing_between (i + 1) bytes)) in
+  let result : (known.if-byte-eq10.start ≤ i + 1)
+      × (read known.if-byte-eq10.reader (between bytes known.if-byte-eq10.start (i + 1)) rest ≡ read start [] bytes) =
+    elim known.if-byte-eq10.branch [
+        inl way ↦
+          let line_done = way.on_word.ensures.value way.in_ok-on_word.is in
+          let text : way.without_return.result.now ≡ without_return word =
+            way.without_return.ensures.value ∙ ap without_return way.index.ensures.value in
+          rw (way.reader-is, way.start-is, way.start.is)
+            (le_refl (i + 1),
+             sym (fresh_word way.borrow-end_line.new)
+             ∙ sym (at_newline s way.borrow-on_word.new way.borrow-end_line.new word byte rest way.if-byte-eq10.is
+                 (subst (λ w. on_word s w ≡ Some way.borrow-on_word.new) text line_done)
+                 (way.end_line.ensures.value way.in_ok-end_line.is))
+             ∙ so_far)
+      | inr way ↦ elim way.after-if-byte-eq32.branch [
+            inl blank ↦
+              let word_done : on_word s word ≡ Some blank.borrow-on_word-then-byte-eq9.new =
+                subst (λ w. on_word s w ≡ Some blank.borrow-on_word-then-byte-eq9.new) blank.index-then-byte-eq9.ensures.value
+                  (blank.on_word-then-byte-eq9.ensures.value blank.in_ok-on_word-2.is) in
+              rw (way.reader-is, way.start-is, blank.reader-is, blank.start-is, blank.start.is)
+                (le_refl (i + 1),
+                 sym (fresh_word blank.borrow-on_word-then-byte-eq9.new)
+                 ∙ sym (elim blank.after-if-byte-eq32-else-byte-eq10.branch [
+                       inl space ↦ ap (λ b. read s word (b ∷ rest)) space.if-byte-eq32.is ∙ at_space s _ word rest word_done
+                     | inr tab ↦ ap (λ b. read s word (b ∷ rest)) tab.if-byte-eq9.is ∙ at_tab s _ word rest word_done ])
+                 ∙ so_far)
+          | inr more ↦ rw (way.reader-is, way.start-is, more.reader-is, more.start-is)
+              ((let start_first = before.0 in omega),
+               ap (λ w. read s w rest) (one_more_between from_here i bytes byte before.0 known.element-bytes.is)
+               ∙ sym (in_word s word byte rest (grind_qf only (way.if-byte-eq10.is)) (grind_qf only (more.if-byte-eq32.is))
+                   (grind_qf only (more.if-byte-eq9.is)))
+               ∙ so_far) ] ] in
+  rw known.index.is (result.0, within, result.1)
+
+pub dimacs-read_dimacs-returns {𝓁} : dimacs-read_dimacs-returns-goal {𝓁}
+dimacs-read_dimacs-returns known formula accepted =
+  let bytes = known.args.bytes.now in
+  let i = known.loop-index.index in
+  let s = known.loop-index.reader in
+  let word = between bytes known.loop-index.start i in
+  let nothing_left : drop i bytes ≡ [] =
+    drop_of_length-le bytes (grind_qf only (known.loop-index-test.is, known.len.ensures.value)) in
+  let word_done : on_word s word ≡ Some known.borrow-on_word-2.new =
+    subst (λ w. on_word s w ≡ Some known.borrow-on_word-2.new) known.index-2.ensures.value
+      (known.on_word-2.ensures.value known.in_ok-on_word-3.is) in
+  read_describes bytes formula
+    (sym known.loop-index.invariant.2
+     ∙ ap (read s word) nothing_left
+     ∙ at_end s known.borrow-on_word-2.new known.borrow-end_line-2.new word word_done
+         (known.end_line-2.ensures.value known.in_ok-end_line-2.is)
+     ∙ known.finish.ensures.value formula accepted)

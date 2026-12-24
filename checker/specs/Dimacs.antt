@@ -1,0 +1,138 @@
+-- What a DIMACS file says. Read this file down to `UnsatisfiableText`: together with `Unsatisfiable` it is all that the
+-- claim about a file rests on. A text is a list of bytes.
+--
+--   c a comment is a line whose first word begins with c
+--   p cnf 3 2
+--   1 -3 0
+--   2 3
+--   -1 0
+--
+-- Lines end with byte 10, or with 13 and 10. Words are separated by spaces and tabs. Blank lines and comments say nothing.
+-- The first other line is `p cnf VARIABLES CLAUSES`. The words after that line are the clauses one after another: the
+-- literals of a clause, as signed decimal numbers, and then a 0. Line ends inside or between clauses mean nothing.
+-- CLAUSES is the number of clauses, and no variable is above VARIABLES.
+from Prim.Native.Nat use suc, zero, ℕ, ◌*◌, ◌+◌, ◌-◌
+from native.Bool use eqb, leb
+from native.List use length
+from std.Bool use Bool, cond, false, not, true, ◌&&◌, ◌||◌
+from std.List use List, [], map, ◌++◌, ◌∷◌
+from std.Option use Option, none, some
+from std.Path use ◌≡◌
+from Rattle.unsatcert.specs use Clause, Formula, Unsatisfiable
+from Rattle.unsatcert.types use Literal
+
+abbrev pub Text : Type 0
+Text = List ℕ
+
+abbrev pub Word : Type 0
+Word = List ℕ
+
+abbrev pub Line : Type 0
+Line = List Word
+
+abbrev pub is_newline : ℕ → Bool
+is_newline byte = eqb byte 10
+
+abbrev pub is_blank : ℕ → Bool
+is_blank byte = eqb byte 32 || eqb byte 9
+
+-- The pieces between the bytes that are separators. There is always one more piece than separators.
+abbrev pub onto : ℕ → List Text → List Text
+onto byte [] = [ [ byte ] ]
+onto byte (piece ∷ pieces) = (byte ∷ piece) ∷ pieces
+
+abbrev pub split : (ℕ → Bool) → Text → List Text
+split _ [] = [ [] ]
+split is_separator (byte ∷ rest) = cond (is_separator byte) ([] ∷ split is_separator rest) (onto byte (split is_separator rest))
+
+abbrev pub keep : {A : Type 0} → (A → Bool) → List A → List A
+keep _ [] = []
+keep wanted (x ∷ rest) = cond (wanted x) (x ∷ keep wanted rest) (keep wanted rest)
+
+abbrev pub joined : {A : Type 0} → List (List A) → List A
+joined [] = []
+joined (piece ∷ pieces) = piece ++ joined pieces
+
+abbrev pub starts_with_newline : Text → Bool
+starts_with_newline [] = false
+starts_with_newline (byte ∷ _) = is_newline byte
+
+-- Drops each 13 that stands right before a 10.
+abbrev pub unix : Text → Text
+unix [] = []
+unix (byte ∷ rest) = cond (eqb byte 13 && starts_with_newline rest) (unix rest) (byte ∷ unix rest)
+
+abbrev pub is_word : Word → Bool
+is_word [] = false
+is_word (_ ∷ _) = true
+
+abbrev pub words : Text → Line
+words line = keep is_word (split is_blank line)
+
+-- Neither blank nor a comment: 99 is `c`.
+abbrev pub is_content : Line → Bool
+is_content [] = false
+is_content ([] ∷ _) = true
+is_content ((first ∷ _) ∷ _) = not (eqb first 99)
+
+abbrev pub content : Text → List Line
+content text = keep is_content (map words (split is_newline (unix text)))
+
+abbrev pub digits : ℕ → Word → Option ℕ
+digits value [] = some value
+digits value (byte ∷ rest) = cond (leb 48 byte && leb byte 57) (digits (value * 10 + (byte - 48)) rest) none
+
+abbrev pub number : Word → Option ℕ
+number [] = none
+number (byte ∷ rest) = digits 0 (byte ∷ rest)
+
+pub data Symbol : Type 0 where
+  ends : Symbol
+  literal : Literal → Symbol
+
+abbrev pub signed : (negated : Bool) → Option ℕ → Option Symbol
+signed _ none = none
+signed _ (some zero) = some ends
+signed negated (some (suc n)) = some (literal (record { variable = suc n; negated = negated }))
+
+-- 45 is `-`.
+abbrev pub symbol : Word → Option Symbol
+symbol [] = none
+symbol (byte ∷ rest) = cond (eqb byte 45) (signed true (number rest)) (signed false (number (byte ∷ rest)))
+
+abbrev pub clause_symbols : Clause → List Symbol
+clause_symbols [] = [ ends ]
+clause_symbols (l ∷ rest) = literal l ∷ clause_symbols rest
+
+abbrev pub symbols : Formula → List Symbol
+symbols [] = []
+symbols (c ∷ rest) = clause_symbols c ++ symbols rest
+
+abbrev pub clause_within : ℕ → Clause → Bool
+clause_within _ [] = true
+clause_within variables (l ∷ rest) = leb l.variable variables && clause_within variables rest
+
+abbrev pub within : ℕ → Formula → Bool
+within _ [] = true
+within variables (c ∷ rest) = clause_within variables c && within variables rest
+
+abbrev pub p_word : Word
+p_word = [ 112 ]
+
+abbrev pub cnf_word : Word
+cnf_word = [ 99, 110, 102 ]
+
+pub record Dimacs (text : Text) (formula : Formula) : Type 0 where
+  pub variables : ℕ
+  pub variables_word : Word
+  pub clauses_word : Word
+  pub body : List Line
+  pub layout : content text ≡ [ p_word, cnf_word, variables_word, clauses_word ] ∷ body
+  pub variable_count : number variables_word ≡ some variables
+  pub clause_count : number clauses_word ≡ some (length formula)
+  pub clauses : map symbol (joined body) ≡ map some (symbols formula)
+  pub in_range : within variables formula ≡ true
+
+-- THE CLAIM ABOUT A FILE: it is a DIMACS file, and no assignment satisfies the formula that it describes.
+abbrev pub UnsatisfiableText : Text → Type 0
+UnsatisfiableText text = (formula : Formula) × Dimacs text formula × Unsatisfiable formula

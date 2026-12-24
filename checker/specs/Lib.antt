@@ -14,6 +14,12 @@ from Rattle.unsatcert.types use Literal
 -- Theorems about the definitions below, for callers to cite.
 pub mod Lemmas
 
+-- What a DIMACS file says, and the claim about one.
+pub mod Dimacs
+
+-- What the reader computes.
+pub mod Reading
+
 -- The number that stands for a literal in a file.
 abbrev pub dimacs_number : Literal → ℤ
 dimacs_number l = cond l.negated (negative l.variable) (pos l.variable)

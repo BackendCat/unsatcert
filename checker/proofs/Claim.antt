@@ -1,0 +1,56 @@
+-- The description of a file names one formula at most, and the claim of `verify`.
+from Prim.Native.Nat use suc
+from std.List use List, [], map, ◌++◌, ◌∷◌
+from std.Option use some
+from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+from Rattle.unsatcert.specs use Clause, Formula, Unsatisfiable
+from Rattle.unsatcert.specs.Dimacs use Dimacs, Line, Symbol, Text, UnsatisfiableText, clause_symbols, joined, symbol, symbols
+from Rattle.unsatcert.specs.Reading use read, start
+from Rattle.unsatcert.crate.proofs.Describing use read_describes
+
+somes : (xs ys : List Symbol) → map some xs ≡ map some ys → xs ≡ ys
+somes [] [] _ = refl
+somes [] (_ ∷ _) same = absurd (grind only same)
+somes (_ ∷ _) [] same = absurd (grind only same)
+somes (x ∷ xs) (y ∷ ys) same = let tail = somes xs ys (grind only same) in grind only (same, tail)
+
+one_clause : (c d : Clause) (s t : List Symbol) → clause_symbols c ++ s ≡ clause_symbols d ++ t → (c ≡ d) × (s ≡ t)
+one_clause [] [] s t same = (refl, grind only same)
+one_clause [] (_ ∷ _) s t same = absurd (grind only same)
+one_clause (_ ∷ _) [] s t same = absurd (grind only same)
+one_clause (l ∷ c) (m ∷ d) s t same =
+  let tail = one_clause c d s t (grind only same) in
+  let head : l ≡ m = grind only same in
+  let clauses = tail.0 in
+  (grind only (head, clauses), tail.1)
+
+one_formula : (f g : Formula) → symbols f ≡ symbols g → f ≡ g
+one_formula [] [] _ = refl
+one_formula [] ([] ∷ _) same = absurd (grind only same)
+one_formula [] ((_ ∷ _) ∷ _) same = absurd (grind only same)
+one_formula ([] ∷ _) [] same = absurd (grind only same)
+one_formula ((_ ∷ _) ∷ _) [] same = absurd (grind only same)
+one_formula (c ∷ f) (d ∷ g) same =
+  let parts = one_clause c d (symbols f) (symbols g) same in
+  let tail = one_formula f g parts.1 in
+  let head = parts.0 in
+  grind only (head, tail)
+
+rest_of : List Line → List Line
+rest_of [] = []
+rest_of (_ ∷ rest) = rest
+
+-- A file describes one formula at most, so "the formula of the file" means something.
+pub describes_one : (text : Text) (f g : Formula) → Dimacs text f → Dimacs text g → f ≡ g
+unfolding rest_of
+describes_one text f g one two =
+  let body : one.body ≡ two.body = ap rest_of (sym one.layout ∙ two.layout) in
+  one_formula f g (somes (symbols f) (symbols g) (sym one.clauses ∙ ap (λ b. map symbol (joined b)) body ∙ two.clauses))
+
+-- What `verify` promises, from what the reader and `replay` promise. The certificate does not occur in it.
+pub verified : (text : Text) (formula : Formula) → read start [] text ≡ some formula → Unsatisfiable formula → UnsatisfiableText text
+verified text formula is_read refuted = (formula, read_describes text formula is_read, refuted)
+
+-- So it holds of every formula that the file can be taken to describe.
+pub verified_any : (text : Text) (formula : Formula) → UnsatisfiableText text → Dimacs text formula → Unsatisfiable formula
+verified_any text formula (found, describes, refuted) reads = subst Unsatisfiable (describes_one text found formula describes reads) refuted
