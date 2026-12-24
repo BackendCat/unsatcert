@@ -1,0 +1,12 @@
+-- What a caller can conclude about a formula that it builds from parts.
+from std.Bool use ◌&&◌
+from std.List use ◌++◌, ◌∷◌, []
+from std.Path use refl, ◌≡◌
+from Rattle.unsatcert.specs use Assignment, Formula, formula_holds
+
+-- A formula holds when each of its parts holds. With it a caller shows that the formula it handed to `replay`, made of
+-- premises and one more clause, is refuted only if the premises entail the clause.
+pub holds_append : (a : Assignment) (one two : Formula)
+    → formula_holds a (one ++ two) ≡ (formula_holds a one && formula_holds a two)
+holds_append _ [] _ = refl
+holds_append a (c ∷ rest) two = grind_qf (holds_append a rest two)

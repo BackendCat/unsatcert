@@ -3,40 +3,14 @@ mod proofs ⦃this_target : ThisTarget⦄ where
 
 from Rattle.core.specs.Lemmas.Auto use auto
 from Rattle.example.crate.needs use follows_from-returns-goal
-from Rattle.unsatcert.specs use Assignment, Formula, clause_holds, formula_holds
-from Rattle.unsatcert.types use Literal
-from RattleGenerated.Prelude use Bool, [], cond, false, not, refl, true, ◌&&◌, ◌++◌, ◌||◌, ◌∷◌, ◌≡◌
-from std.Bool use false≢true
-from std.Path use subst, sym
+from Rattle.unsatcert.specs use formula_holds
+from Rattle.unsatcert.specs.Lemmas use holds_append
+from RattleGenerated.Prelude use [], ◌∷◌
+from std.Path use ap
 
-pub ruleset default_tactic = (auto)
-
-abbrev opposite : Literal → Literal
-opposite l = record { variable = l.variable; negated = not l.negated }
-
-one_holds : (negated value : Bool) → ((cond (not negated) (not value) value || false) && true) ≡ false →
-  (cond negated (not value) value || false) ≡ true
-one_holds true true refuted = absurd (false≢true (sym refuted))
-one_holds true false _ = refl
-one_holds false true _ = refl
-one_holds false false refuted = absurd (false≢true (sym refuted))
-
-tail_refuted : (head rest whole : Bool) → (head && whole) ≡ false → (head && rest) ≡ true → (whole ≡ false) × (rest ≡ true)
-tail_refuted true _ _ refuted sat = (refuted, sat)
-tail_refuted false _ _ _ sat = absurd (false≢true sat)
-
-conclusion_holds : (a : Assignment) (premises : Formula) (l : Literal) →
-  formula_holds a (premises ++ [ [ opposite l ] ]) ≡ false → formula_holds a premises ≡ true → clause_holds a [ l ] ≡ true
-conclusion_holds a [] l refuted _ = one_holds l.negated (a l.variable) refuted
-conclusion_holds a (premise ∷ rest) l refuted sat =
-  let tail = tail_refuted (clause_holds a premise) (formula_holds a rest) (formula_holds a (rest ++ [ [ opposite l ] ])) refuted sat in
-  conclusion_holds a rest l tail.0 tail.1
+pub ruleset default_tactic = (auto, holds_append)
 
 pub follows_from-returns {𝓁} : follows_from-returns-goal {𝓁}
 follows_from-returns known accepted a sat =
-  let premises = known.args.premises in
-  let conclusion = known.args.conclusion in
-  let refuted_formula : known.borrow-push.new ≡ premises ++ [ [ opposite conclusion ] ] =
-    grind_qf only (known.push.ensures.value, known.vec!from_array.ensures.value) in
-  conclusion_holds a premises conclusion
-    (subst (λ formula. formula_holds a formula ≡ false) refuted_formula (known.check.ensures.value accepted a)) sat
+  grind_qf (known.push.ensures.value, known.vec!from_array.ensures.value, known.check.ensures.value accepted a,
+    ap (formula_holds a) known.push.ensures.value, holds_append a known.args.premises [ known.vec!from_array.result ])

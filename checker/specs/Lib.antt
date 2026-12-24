@@ -10,6 +10,9 @@ from std.Option use Option, none, some
 from std.Path use ◌≡◌
 from Rattle.unsatcert.types use Literal
 
+-- Theorems about the definitions below, for callers to cite.
+pub mod Lemmas
+
 abbrev pub Clause : Type 0
 Clause = List Literal
 

@@ -1,5 +1,5 @@
 -- Facts about the table that the specs define.
-from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌<◌, ◌≤◌
+from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌<◌
 from std.Bool use Bool
 from std.Option use Option, none, some
 from std.List use [], ◌++◌, ◌∷◌
