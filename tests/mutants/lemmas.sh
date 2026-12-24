@@ -11,6 +11,9 @@ trap 'rm -rf "${scratch:?}"' EXIT
 mutants=(
   "unit-with-open-literals|specs/Lib.antt|(is_false values l ⊎ (l ≡ unit))|(Unit ⊎ (l ≡ unit))|Chain.antt"
   "marks-ignore-stamp|specs/Lib.antt|cond (eqb mark.0 stamp) (some mark.1) none|some mark.1|Stamps.antt"
+  "join-without-the-clause|specs/Lib.antt|Satisfies d slots × (clause_holds d clause ≡ true)|Satisfies d slots × (true ≡ true)|Kept.antt"
+  "comments-are-content|specs/Dimacs.antt|not (eqb first 99)|true|DimacsExamples.antt"
+  "minus-means-nothing|specs/Dimacs.antt|(signed true (number rest))|(signed false (number rest))|DimacsExamples.antt"
 )
 
 failed=0
