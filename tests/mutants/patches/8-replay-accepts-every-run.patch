@@ -1,0 +1,16 @@
+# replay says Ok for every run whose steps are all accepted.
+--- a/checker/src/lib.rt
++++ b/checker/src/lib.rt
+@@ -195,11 +195,7 @@
+         // A vector cannot hold 2^64 steps, so this never saturates; it only spares the proof of that.
+         position = position.saturating_add(1);
+     }
+-    if checker.is_refuted() {
+-        Ok(())
+-    } else {
+-        Err(Failure::NoEmptyClause)
+-    }
++    Ok(())
+ }
+ 
+ /// `replay`, without the reason. Whatever the steps are, `true` is a proof that the formula has no satisfying assignment.

@@ -1,13 +1,22 @@
-# add stores the clause before the check and returns early when the check fails.
+# add stores the clause before the check, and keeps it if the check fails.
 --- a/checker/src/lib.rt
 +++ b/checker/src/lib.rt
-@@ -88,10 +88,11 @@
-             self.slots.push(None);
+@@ -118,16 +118,16 @@
+             return Err(Rejection::TooManySkippedIds);
          }
  
+-        let followed = follows(&self.slots, &mut self.marks, step, &clause, hints);
+-        self.stamp = step + 1;
+-        followed?;
+-
+         'reserve: while self.slots.len() <= id {
+             self.slots.push(None);
+         }
 +        let stored = clause.clone();
 +        self.slots[id] = Some(stored);
-         follows(&self.slots, &mut self.marks, id, &clause, hints)?;
++        let followed = follows(&self.slots, &mut self.marks, step, &clause, hints);
++        self.stamp = step + 1;
++        followed?;
  
          self.refuted = self.refuted || clause.is_empty();
 -        self.slots[id] = Some(clause);

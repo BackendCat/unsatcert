@@ -125,6 +125,7 @@ impl Checker {
         'reserve: while self.slots.len() <= id {
             self.slots.push(None);
         }
+
         self.refuted = self.refuted || clause.is_empty();
         self.slots[id] = Some(clause);
         Ok(())

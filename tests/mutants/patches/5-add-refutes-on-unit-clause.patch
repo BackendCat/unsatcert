@@ -1,9 +1,9 @@
 # add sets refuted for a unit clause.
 --- a/checker/src/lib.rt
 +++ b/checker/src/lib.rt
-@@ -90,7 +90,7 @@
- 
-         follows(&self.slots, &mut self.marks, id, &clause, hints)?;
+@@ -126,7 +126,7 @@
+             self.slots.push(None);
+         }
  
 -        self.refuted = self.refuted || clause.is_empty();
 +        self.refuted = self.refuted || clause.len() <= 1;
