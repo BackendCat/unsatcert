@@ -1,6 +1,6 @@
 # unsatcert
 
-Check that a SAT solver was right to say "unsatisfiable": a Rattle library and a command that replay its LRAT certificate against the CNF formula. In a proved build, an accepted certificate is proved to mean that no assignment satisfies the formula.
+Check that a SAT solver was right to say "unsatisfiable": a Rattle library and a command that replay its LRAT certificate against the DIMACS file of the formula. In a proved build, `Ok` from `verify` is proved to mean that the bytes of that file describe a formula that no assignment satisfies.
 
 [![Rattle at commit 3237c14](https://img.shields.io/badge/Rattle-3237c14-5cc8b8)](https://github.com/anthropics/rattle/tree/3237c1496bb7566637d2bacf51c67d8c984d4e56)
 [![platform: x86-64 Linux](https://img.shields.io/badge/platform-x86--64%20Linux-e9a93c)](#limits)
@@ -37,7 +37,7 @@ It prints:
 
 ```text
 Ok(())
-step 0: the hints end without a conflict
+step 0, clause 3: the hints end without a conflict
 ```
 
 ## Install
@@ -51,7 +51,7 @@ bazel_dep(name = "unsatcert")
 git_override(
     module_name = "unsatcert",
     remote = "https://github.com/BackendCat/unsatcert.git",
-    tag = "v0.1.1",
+    tag = "v0.2.0",
 )
 
 bazel_dep(name = "rattle")
@@ -73,7 +73,7 @@ load(
 rattle_binary(
     name = "program",
     deps = [
-        "@unsatcert//checker:unsatcert",
+        "@unsatcert//:unsatcert",
         "@rattle//library/std",
     ],
 )
@@ -83,15 +83,15 @@ rattle_binary(
 
 ## Library
 
-Ids are `usize` and variables `u32`. The formula's clauses get the ids 1, 2 and so on, so a hint 0 names no clause.
-
 | Call | Effect |
 |---|---|
-| `replay(formula: Vec<Clause>, steps: Vec<Step>) -> Result<(), Failure>` | Replays a whole certificate. `Err` says which step failed and why, or that none derived the empty clause |
+| `verify(formula: &[u8], certificate: &[u8]) -> Result<(), Refusal>` | Checks the bytes of a DIMACS file against those of an LRAT certificate, text or binary. It never holds the whole certificate as steps |
+| `read_dimacs(bytes) -> Result<Formula, NotDimacs>`, `read_lrat(bytes) -> Result<Vec<Step>, NotLrat>` | The two readers alone |
+| `replay(formula: Formula, steps: Vec<Step>) -> Result<(), Failure>` | Replays a certificate against a formula that you built. `Err` says which step failed and why, or that none derived the empty clause |
 | `check(formula, steps) -> bool` | `replay` without the reason |
-| `Checker::new(formula)`, `add(id, clause, &hints) -> Result<(), Rejection>`, `remove(id)`, `is_refuted() -> bool` | A replay that you drive step by step. A rejected `add` leaves its id free |
+| `Checker::new(formula)`, `add(id, clause, &hints)`, `add_rat(id, clause, &hints, &resolvents)`, `remove(id)`, `is_refuted()` | A replay that you drive step by step. A step that is not accepted leaves its id free |
 
-Data: `Literal { variable: u32, negated: bool }`, `Clause = Vec<Literal>`, `Step::Add { id, clause, hints }`, `Step::Remove(id)`. `Rejection` (six variants) and `Failure` (`Rejected { step, reason }`, `step` from 0, or `NoEmptyClause`) print with `{}`.
+Data: `Literal { variable: u32, negated: bool }`, or `Literal::from_dimacs(-3)`; `Clause = Vec<Literal>`; `Formula = Vec<Clause>`; `Step::Add { id, clause, hints, resolvents }`, where `resolvents` is empty but for RAT steps; `Step::Remove(id)`. Ids are `usize`. The formula's clauses get the ids 1, 2 and so on, so a hint 0 names no clause. Every reason prints with `{}`.
 
 ## Prove your own function
 
@@ -100,35 +100,41 @@ A function of yours can promise something about a certificate: [`example/`](exam
 ## Command line
 
 ```sh
-cadical --lrat --no-binary -q formula.cnf certificate.lrat
+cadical --lrat -q formula.cnf certificate.lrat
 bazel-bin/cli/unsatcert_cli formula.cnf certificate.lrat
 ```
 
-It prints `s VERIFIED` and exits with 0, or `s NOT VERIFIED: reason` and 1. If it cannot read its input or write the verdict, it exits with 2. A 22 MB certificate takes 0.095 s and 27 MB of memory, where the C checker `lrat-check` takes 0.222 s and 35 MB ([measurements](docs/verification.md#speed)). Build it in a clone: [how](docs/verification.md#building-and-the-program).
+It prints `s VERIFIED` and exits with 0, or `s NOT VERIFIED: reason` and 1. If it cannot read its input or write the verdict, it exits with 2. Text and binary certificates are told apart by their first byte. Build it in a clone: [how](docs/verification.md#building-and-the-program).
 
 ## Guarantees
 
-In a build with proofs, the compiler has checked these for every formula and every list of steps:
+In a build with proofs, the compiler has checked these for every input:
 
+- If `verify` returns `Ok`, the formula's bytes are a DIMACS file, and no assignment satisfies the formula that they describe.
+- If `read_dimacs` returns a formula, it is the one that the bytes describe.
 - If `replay` returns `Ok`, or `check` returns `true`, every assignment makes some clause of the formula false.
 - If `is_refuted` returns `true`, the same holds for the formula given to `Checker::new`, whatever was added and removed since.
-- If `add` returns `Ok`, the clause follows from the formula.
+- If `add` returns `Ok`, and no RAT step was accepted before, the clause follows from the formula. A clause from a RAT step need not follow from it.
 - Every call returns, and none panics.
 
-The statement to agree with is `Unsatisfiable` in [`checker/specs/Lib.antt`](checker/specs/Lib.antt). The program's DIMACS and LRAT readers are proved safe, not correct: a reader that dropped a clause could make a satisfiable file look refuted, and the proofs would not notice. Tests compare it with a model on CaDiCaL's certificates.
+Two short files say what these words mean: `Unsatisfiable` in [`checker/specs/Lib.antt`](checker/specs/Lib.antt), and what a DIMACS file says in [`checker/specs/Dimacs.antt`](checker/specs/Dimacs.antt).
+
+The certificate readers are proved to return without a panic, but not to read right, because `replay` is proved for any steps at all: a misread certificate can lose a verdict and never make one.
+
+The promise ends at `verify`. That the command passes the bytes of the two files to it, and prints what it answered, is tested and not proved.
 
 ## Limits
 
-- RAT steps are rejected, so leave CaDiCaL's `--factor=1` off. Binary LRAT is not read: use `--no-binary`.
-- A rejection means only that this certificate was not accepted.
-- Memory grows with the largest variable number, at 16 bytes each. A tiny file that names variable 100000000 takes 1.5 GB. Running out of memory or stack aborts without a verdict.
+- A refusal means only that this certificate was not accepted, not that the formula is satisfiable.
+- Memory grows with the largest variable number, at 16 bytes each. A tiny file that names variable 100000000 takes 1.5 GB, and one number in a certificate can add 2^24 variables or ids. Running out of memory or stack aborts without a verdict.
 - The `p cnf` line has to match the formula; remove the `%` line that ends SATLIB's files.
+- DRAT is not read; `drat-trim` turns it into LRAT. Binary certificates from CaDiCaL before 1.9.0 write ids in another form and cannot be read.
 - The Rattle compiler is not itself verified; its [threat model](https://github.com/anthropics/rattle/blob/3237c1496bb7566637d2bacf51c67d8c984d4e56/rattle/docs/THREAT_MODEL.md) lists what you trust.
 
 ## Documentation
 
 - [`docs/api.md`](docs/api.md): every call with its clauses, first mistakes
-- [`docs/verification.md`](docs/verification.md): every theorem, trusted base, speed, checks
+- [`docs/verification.md`](docs/verification.md): every theorem, trusted base, checks
 - [CHANGELOG](CHANGELOG.md), [CONTRIBUTING](CONTRIBUTING.md), [SECURITY](SECURITY.md), [`example/`](example)
 
 ## License

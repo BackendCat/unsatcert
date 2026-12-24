@@ -2,7 +2,7 @@
 
 ## Before a change
 
-- Open an issue first for a change of a promise: a clause in `checker/src/lib.rt`, a definition in `checker/specs/Lib.antt`,
+- Open an issue first for a change of a promise: a clause in `checker/src/`, a definition in `checker/specs/`,
   a theorem in `checker/proofs/`. A weaker clause, or a precondition, breaks callers' proofs. A stronger clause breaks none.
 - The README's list of guarantees is the list of what is proved. Do not add a sentence that no clause or test backs.
 
@@ -18,7 +18,7 @@ commit, Bazel through Bazelisk, gcc, and for the other checks `tsx`, git and mak
 tests/run.sh
 ```
 
-It runs the README's example, the AnTT check of the definitions and lemmas, the proved build with its tests, the 10 planted
+It runs the README's example, the AnTT check of the definitions and lemmas, the proved build with its tests, the planted
 bugs, the model on the hand-written certificates, the compiled program, and the differential run on CaDiCaL's certificates.
 A step whose tool is missing is skipped and named; a change is ready when no step fails and you say which were skipped.
 

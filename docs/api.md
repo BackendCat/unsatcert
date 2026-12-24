@@ -1,48 +1,90 @@
 # unsatcert: calls, clauses and names for proofs
 
 Every public item with its types and clauses, and what a caller proves on top of them. The clauses are the ones in
-`checker/src/lib.rt`; the definitions they use are in `checker/specs/Lib.antt`.
+`checker/src/lib.rt` and `checker/src/dimacs.rt`; the definitions they use are in `checker/specs/`.
 
-## The calls
-
-`Literal { variable: u32, negated: bool }` has no constructor: write the fields. A `Clause` is a `Vec<Literal>`.
+## From files
 
 | Call | Types | Clauses |
 |---|---|---|
-| `replay(formula, steps)` | `(Vec<Clause>, Vec<Step>) -> Result<(), Failure>` | `result ≡ Ok tt → specs.Unsatisfiable formula` |
-| `check(formula, steps)` | `(Vec<Clause>, Vec<Step>) -> bool` | `result ≡ true → specs.Unsatisfiable formula` |
-| `Checker::new(formula)` | `Vec<Clause> -> Checker` | `result ≡ formula` |
-| `add(id, clause, hints)` | `(&mut self, usize, Clause, &[usize]) -> Result<(), Rejection>` | `self.new ≡ self.old`; `result ≡ Ok tt → specs.Entails self.old clause` |
-| `remove(id)` | `(&mut self, usize)` | `self.new ≡ self.old` |
-| `is_refuted()` | `&self -> bool` | `result ≡ true → specs.Unsatisfiable self.now` |
+| `verify(formula, certificate)` | `(&[u8], &[u8]) -> Result<(), Refusal>` | `result ≡ Ok tt → UnsatisfiableText formula.now` |
+| `read_dimacs(bytes)` | `&[u8] -> Result<Formula, NotDimacs>` | `(formula : specs.Formula) → result ≡ Ok formula → Dimacs bytes.now formula` |
+| `read_lrat(bytes)` | `&[u8] -> Result<Vec<Step>, NotLrat>` | none: it returns, and does not panic |
 
-A contract sees a `Checker` as the formula it was given. So `self.new ≡ self.old` says that the formula does not change, and
-says nothing of the ids: a rejected `add` leaves its id free, and that is tested (`accepts_a_step_again_under_the_id_of_a_rejected_one`), not
+`Dimacs text formula` says that the bytes `text` describe `formula`, and `UnsatisfiableText text` that they describe one which
+no assignment satisfies. Both are in `Rattle.unsatcert.specs.Dimacs`, which begins with an example. A text describes one
+formula at most; that is proved in `checker/proofs/Claim.antt`.
+
+`verify` reads and replays one step after another and stops at the empty clause, so what comes behind it may be anything.
+`read_lrat` reads to the end. A certificate that begins with the byte `a` or `d` is binary, and any other is text. A binary one
+is a list of `a` id literals 0 hints 0 and `d` ids 0, and each number `x` is LEB128 of `2|x| + (x < 0)`.
+
+`Refusal` is `Formula(NotDimacs)`, `Certificate(NotLrat)` or `Proof(Failure)`. `NotLrat { offset }` is the byte of the certificate
+where reading stopped. `NotDimacs` says what is wrong:
+
+| `NotDimacs` | Cause |
+|---|---|
+| `NoHeader` | the first line that is not a comment is not `p cnf VARIABLES CLAUSES` |
+| `CountTooLarge` | a count in the header is above 2147483647 |
+| `WrongClauseCount` | the header gives another number of clauses |
+| `VariableAboveHeader` | a variable is above the header's number of variables |
+| `OpenClause` | the last clause does not end in 0 |
+| `NotALiteral` | a word after the header is not a number; a comment needs a line of its own |
+| `PercentLine` | a `%`, as at the end of SATLIB files |
+
+## From values
+
+`Literal { variable: u32, negated: bool }` can be written out. `Literal::from_dimacs(number: i32) -> Option<Literal>` takes `3`
+for x3 and `-3` for "not x3", and gives `None` for 0 only. A `Clause` is a `Vec<Literal>`, and a `Formula` a `Vec<Clause>`.
+
+| Call | Types | Clauses |
+|---|---|---|
+| `replay(formula, steps)` | `(Formula, Vec<Step>) -> Result<(), Failure>` | `result ≡ Ok tt → specs.Unsatisfiable formula` |
+| `check(formula, steps)` | `(Formula, Vec<Step>) -> bool` | `result ≡ true → specs.Unsatisfiable formula` |
+| `Checker::new(formula)` | `Formula -> Checker` | `result ≡ record { formula = formula; implied = true }` |
+| `add(id, clause, hints)` | `(&mut self, usize, Clause, &[usize]) -> Result<(), Rejection>` | `self.new ≡ self.old`; `result ≡ Ok tt → self.old.implied ≡ true → specs.Entails self.old.formula clause` |
+| `add_rat(id, clause, hints, resolvents)` | `(&mut self, usize, Clause, &[usize], &[Resolvent]) -> Result<(), Rejection>` | `self.new.formula ≡ self.old.formula`; `self.new.implied ≡ true → self.old.implied ≡ true`; `result ≡ Ok tt → self.new.implied ≡ true → specs.Entails self.old.formula clause` |
+| `remove(id)` | `(&mut self, usize)` | `self.new ≡ self.old` |
+| `is_refuted()` | `&self -> bool` | `result ≡ true → specs.Unsatisfiable self.now.formula` |
+
+A contract sees a `Checker` as a `Replay`: the formula it was given, and `implied`, whether each clause accepted so far follows
+from that formula. `implied` starts as true, and only a RAT step that `add_rat` accepts ends it. A program that never calls
+`add_rat` can therefore rely on `Entails` for each clause that `add` accepts. `is_refuted` means the same in both cases.
+That a step which is not accepted leaves its id free is tested (`accepts_a_step_again_under_the_id_of_a_rejected_one`), not
 proved. Every call returns and none panics, whatever the arguments.
 
-The first clauses of a formula have the ids 1, 2 and so on, in order. `add` takes an id above every id used before, at most
-2^24 above the next one. The hints are ids of stored clauses, in the order of propagation: each must have all its literals
-false but one, or all of them false (the conflict). Hints after the conflict are not looked at.
+The first clauses of a formula have the ids 1, 2 and so on, in order. A step takes an id above every id used before, at most
+2^24 above the next one, and a clause may name new variables, at most 2^24 above the largest so far. The hints are ids of
+stored clauses, in the order of propagation: each must have all its literals false but one, or all of them false (the
+conflict). Hints after the conflict are not looked at. A clause with a literal and its negation needs no hints.
 
-`replay` goes through the steps in order. It returns `Ok(())` as soon as the empty clause is derived, and does not look at
-later steps. `Step::Remove(id)` forgets a clause and counts as a step. An id that is not stored is ignored.
+`add_rat` first does what `add` does. If the hints end without a conflict, it tries a RAT step on the first literal of the
+clause: for each stored clause with the negation of that literal, it joins the two without that negation and propagates again,
+through `hints` and then through the hints that `resolvents` has for this clause. Each has to end in a conflict. The order of
+`resolvents` does not matter, and a clause that needs no hints of its own can be left out.
+
+`replay` goes through the steps in order, with `add_rat` for each `Step::Add`. It returns `Ok(())` as soon as the empty clause is
+derived, and does not look at later steps. `Step::Remove(id)` forgets a clause and counts as a step. An id that is not stored is
+ignored.
 
 ## Why a step fails
 
-`Rejection` is what `add` returns, and `Failure::Rejected { step, reason }` is what `replay` returns, with `step` counting
-from 0 in `steps`. Both print with `{}`.
+`Rejection` is what `add` and `add_rat` return, and `Failure::Rejected { step, id, reason }` is what `replay` returns, with `step`
+counting from 0 in `steps` and `id` from the step itself. All of them print with `{}`.
 
 | `Rejection` | Printed as | Cause |
 |---|---|---|
 | `IdNotIncreasing` | a clause id does not increase | `id` is not above every id used |
-| `TooManySkippedIds` | a step skips too many ids | `id` is more than 2^24 above the next one, or the checker has taken 2^64 - 1 steps |
-| `UnknownVariable` | a clause names a variable that the formula lacks | a variable above the largest in the formula |
-| `UnknownHint` | a hint names no stored clause | a hint 0, a removed id, an id not yet added |
-| `HintNotUnit` | a hint clause is not unit | the hinted clause has two literals that are not false |
-| `NoConflict` | the hints end without a conflict | the hints ran out |
+| `TooManySkippedIds` | a step skips too many ids | `id` is more than 2^24 above the next one, or the checker has taken 2^64 - 1 propagations |
+| `TooManySkippedVariables` | a step skips too many variables | a variable more than 2^24 above the largest so far |
+| `UnknownHint { hint }` | the hint 7 names no stored clause | a hint 0, a removed id, an id not yet added |
+| `HintNotUnit { hint }` | the hint 7 is not unit | the hinted clause has two literals that are not false |
+| `NoConflict` | the hints end without a conflict | the hints ran out; from `add_rat`, only for the empty clause |
+| `ResolventNotRefuted { clause }` | the hints end without a conflict, and the resolvent with clause 7 is not refuted | the hints ran out, and the step is no RAT step either, because of this stored clause |
 
-`Failure::NoEmptyClause` is printed as "the certificate ends without the empty clause". The variants carry no
-hint, so `UnknownHint` does not say which one: count the hints of the step named by `step`.
+`Failure::NoEmptyClause` is printed as "the certificate ends without the empty clause".
+
+A hint too few in a certificate without RAT steps mostly shows as `ResolventNotRefuted`, since nothing in LRAT marks a RAT step.
 
 ## Prove your own function
 
@@ -79,10 +121,8 @@ follows_from-returns known accepted a sat =
 - No clause of the library promises that a certificate is accepted, so `ensures { result ≡ true }` for a certificate that you
   hold cannot be proved. Test it, or prove only the direction that the clauses give.
 
-## Mistakes that the compiler reports
+## First mistakes
 
-- For the label `@unsatcert//:unsatcert`: ``ERROR: Skipping '@unsatcert//:unsatcert': no such package '@@unsatcert+//':
-  BUILD file not found in directory '' of external repository @@unsatcert+.`` The label is `@unsatcert//checker:unsatcert`.
-- `` `Rejection` doesn't implement `Display` `` is from 0.1.0. From 0.1.1 it does, as does `Failure`.
-- A hint 0 or one that counts from 0 gives `a hint names no stored clause`, since the ids start at 1.
-- Retrying `add` with the same id after a rejection gave `a clause id does not increase` in 0.1.0. It is accepted from 0.1.1.
+- A `Step::Add` without `resolvents` does not compile. Write `resolvents: vec![]` for a step that is no RAT step.
+- A hint 0 or one that counts from 0 gives `the hint 0 names no stored clause`, since the ids start at 1.
+- In a clause, `self.now` of a `Checker` is a record since 0.2.0: write `self.now.formula` where 0.1 had `self.now`.

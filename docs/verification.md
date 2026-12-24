@@ -4,33 +4,43 @@ What is proved about unsatcert, what the proofs rest on, and how to run every ch
 
 ## Theorems
 
-If `replay(formula, steps)` returns `Ok`, or `check(formula, steps)` returns `true`, the formula has no satisfying assignment.
-This holds for every formula and every list of steps, with no precondition on ids, hints, variables or clauses. The clause
-is `result ≡ Ok tt → specs.Unsatisfiable formula` (`result ≡ true → ...` for `check`), in `checker/src/lib.rt`.
+If `verify(formula, certificate)` returns `Ok`, the bytes `formula` are a DIMACS file, and no assignment satisfies the formula that
+they describe. This holds for every two lists of bytes. The clause is `result ≡ Ok tt → UnsatisfiableText formula.now`, in
+`checker/src/lib.rt`. To know what it says, read two files:
 
-A caller that does not want the whole certificate in memory, such as the command-line program, uses `Checker` step by step:
-if `Checker::is_refuted()` returns `true`, the formula that was given to `Checker::new` has no satisfying assignment,
-whatever calls to `add` and `remove` came in between. That rests on the clauses of its four functions:
+- `checker/specs/Dimacs.antt`, down to `UnsatisfiableText`: what a DIMACS file says. It begins with an example. It is a description
+  and not a program: it splits the text into lines of words, drops comments, and says how the header and the numbers have to
+  agree with the formula. `checker/proofs/DimacsExamples.antt` checks it on a sample and on five bad files, and `describes_one` in
+  `checker/proofs/Claim.antt` proves that a text describes one formula at most.
+- `checker/specs/Lib.antt`, down to `Unsatisfiable`: every assignment of truth values to the natural numbers makes some clause
+  false.
 
-- `new`: the checker, seen from a contract, is the formula it was given (`ensures { result ≡ formula }`).
-- `add` and `remove`: neither changes that formula (`ensures unchanged`, `ensures { self.new ≡ self.old }`).
-- `is_refuted`: `result ≡ true → specs.Unsatisfiable self.now`.
+The rest of `checker/specs/` and `checker/proofs/` is what the proofs are made of.
 
-"No satisfying assignment" is `Unsatisfiable` in `checker/specs/Lib.antt`: every assignment of the natural numbers to
-truth values makes some clause false. To know what is proved, read that file down to `Unsatisfiable` and these clauses.
-The rest of `checker/specs/Lib.antt` and `checker/proofs/` are what the proofs are made of.
+The parts of `verify` promise the same for a caller who has a formula in memory:
 
-`add` returning `Ok` means that the clause is entailed by the formula (`ensures derived`).
+- `read_dimacs`: a formula that it returns is one that the bytes describe.
+- `replay` and `check`: `Ok`, or `true`, only if the formula has no satisfying assignment, for every formula and every list of
+  steps, with no precondition on ids, hints, variables or clauses.
+- `Checker`, step by step: if `is_refuted()` returns `true`, the formula that was given to `Checker::new` has no satisfying
+  assignment, whatever calls to `add`, `add_rat` and `remove` came in between. That rests on the clauses of its five
+  functions: `new` starts with this formula, no other one changes it, and `is_refuted` speaks of it.
+- `add` returning `Ok` means that the clause is entailed by the formula, as long as no RAT step was accepted. A clause from a RAT
+  step need not be entailed. From the first one on `implied` is false, and `add` promises nothing about single clauses.
 
-A step that `add` rejects leaves no value for the next one to see, which the proofs need: each call records its values
-under a stamp of its own, and the checker's invariant is that every recorded stamp is older than the next one. That a
-rejected step leaves its id free is tested (`accepts_a_step_again_under_the_id_of_a_rejected_one`, and
-`a_rejected_step_leaves_no_values_for_the_next` for the values), not proved. The stamp counts steps and is a `usize`: after
-2^64 - 1 of them `add` rejects every step with `TooManySkippedIds`, which no certificate comes near.
+The invariant behind RAT is `Keeps` in `checker/specs/Lib.antt`: if an assignment satisfies the formula, then some assignment,
+perhaps another one, satisfies every stored clause. A step that adds an entailed clause keeps that, a deletion keeps it, and
+`checker/proofs/Rat.antt` proves that a RAT step keeps it. With the empty clause in the store nothing satisfies the store, so
+nothing satisfies the formula.
 
-Two programs build on it. `follows_from` in `example/src/lib.rt` answers whether a literal follows from some clauses, and
-its clause says so: `result ≡ true → Entails premises [ conclusion ]`. The command-line program's `lrat::replay` returns `Ok`
-only if the checker's formula is unsatisfiable.
+A step that is not accepted leaves no value for the next one to see, which the proofs need: each propagation records its
+values under a stamp of its own, and the checker's invariant is that every recorded stamp is older than the next one. That
+such a step leaves its id free is tested (`accepts_a_step_again_under_the_id_of_a_rejected_one`, and
+`a_rejected_step_leaves_no_values_for_the_next` for the values), not proved. The stamp is a `usize`: after 2^64 - 1 propagations
+every step fails with `TooManySkippedIds`, which no certificate comes near.
+
+`follows_from` in `example/src/lib.rt` builds on `check`. It answers whether a literal follows from some clauses, and its clause
+says so: `result ≡ true → Entails premises [ conclusion ]`.
 
 The proved build of `checker/`, `example/` and `cli/` passes with no axiom, no `unproved` module and no `partial`
 function; `checker/` and `example/` are `#![total]`. `cli/` is proved safe as a program, with `main` and its two printing
@@ -38,10 +48,10 @@ helpers, `print` and `give_up`, marked `#[unconfined]` because they read files a
 
 ## What the proofs rest on
 
-The theorem holds if these are right: `checker/specs/Lib.antt` and the clauses above; the AnTT
+The theorem holds if these are right: `checker/specs/Dimacs.antt`, `checker/specs/Lib.antt` and the clauses above; the AnTT
 checker with its native extension `nat`; Rattle's front end (the translation of source to its intermediate form is not
 verified), its logic and library contracts; the compiler executable, which is not itself verified; the model of x86
-and Linux; Bazel and its rules. For the command-line program also its two readers and `main`. Upstream calls Rattle a
+and Linux; Bazel and its rules. For the command-line program also its `main`. Upstream calls Rattle a
 research preview and says that it is not security audited. Its `rattle/docs/THREAT_MODEL.md` says of the front end: "The
 front end's correctness is best effort, and it silently miscompiles some programs, for example by picking a different
 method than you would expect. These programs can still be verified, since the proof describes the MIR that the front end
@@ -49,24 +59,24 @@ produced rather than the source as you read it."
 
 ## Outside the theorems
 
-- The readers. The theorem is about the `Vec<Clause>` that `new` receives. The DIMACS and LRAT readers in `cli/` are
-  proved safe, not correct: a reader that adds a clause, or loses or changes a literal, could make a satisfiable file look
-  refuted. They are tested, not proved. The DIMACS reader refuses what it does not know instead of skipping it: only a
-  line that starts with `c` is a comment, and a form feed or a carriage return that ends no line is not a blank. The LRAT
-  reader is more lenient about line breaks than the reference model of the tests: it lets a step span lines. That is
-  harmless, because `replay` is proved for any bytes.
+- `main` of the command-line program. The promise ends at `verify`: that the program passes the bytes of the files you named, and
+  prints `s VERIFIED` only for `Ok`, is about sixty lines that are tested and not proved.
+- The LRAT readers, text and binary. They are proved to return without a panic, not to read right. No theorem needs it,
+  because `replay` is proved for any steps: a reader that is wrong can lose a verdict and never make one. That also covers how
+  the two forms are told apart. The text reader lets a step span lines, which the reference model of the tests does not.
+- What `read_dimacs` refuses. It is proved that what it accepts is described by `Dimacs`, not that it accepts all that is. It
+  refuses what it does not know instead of skipping it: only a line whose first word begins with `c` is a comment, and a form
+  feed or a carriage return that ends no line is not a blank. Counts above 2147483647 are refused too.
 - The file. If the solver solved another formula than the one you check, the verdict is about yours.
 - Completeness. A rejection means that this certificate was not accepted. It does not mean that the formula is
   satisfiable. A checker that rejects everything meets every clause above. That valid certificates are
   accepted is tested, not proved (see below).
-- RAT steps. Only unit-propagation (RUP) steps are accepted. A negative hint, which marks a RAT step, is rejected.
-  CaDiCaL's `--factor=1` proofs contain such steps. Binary LRAT is not read. The program is tested with CaDiCaL's output;
-  drat-trim's example files use RAT steps and are refused (one of them for a variable that its formula lacks).
 - What comes after the empty clause. The verdict comes as soon as the empty clause is derived. The rest of the
   certificate is not looked at, and neither is any of it if the formula itself has an empty clause.
 - Deletion. Deleting any clause at any time keeps the theorem. Whether a deletion made sense is not checked.
-- Resources. The checker takes 16 bytes for each variable number up to the largest one in the formula, used or not, and
-  one slot for each skipped id, at most 2^24 of them in one step. So a small file can use up memory: 43 bytes that name
+- Resources. The checker takes 16 bytes for each variable number up to the largest one so far, used or not, and one
+  slot for each skipped id. One number in a certificate can skip 2^24 variables (256 MB) or ids. So a small file can use
+  up memory: 43 bytes that name
   variable 100000000 take 1.5 GB. The largest variable that the program reads, 2147483647, would take 32 GiB. Running out of
   memory or stack is an abort and not a verdict.
 
@@ -92,24 +102,26 @@ From a fresh clone, point two untracked links at your checkout of upstream (`UPS
 Then:
 
     bazel build //checker:unsatcert //example:example //cli:unsatcert_cli   # the proofs; the first build also checks Rattle's library
-    bazel test //checker:unsatcert_test //example:example_test              # 35 #[test] functions, themselves proved safe
+    bazel test //checker:unsatcert_test //example:example_test              # 45 #[test] functions, themselves proved safe
     bazel-bin/cli/unsatcert_cli formula.cnf certificate.lrat
 
 On our machine the library proofs took 206 s the first time and the three crates 2 to 4 s each after that.
 
 The program prints `s VERIFIED` and exits 0, or `s NOT VERIFIED: reason` and exits 1. It exits 2, with a message on standard
 error and no verdict, if it cannot read a file, if the formula is not DIMACS text, or if it cannot write the verdict.
-It reads LRAT text and DIMACS text. The `p cnf V C` line must agree with the body: C clauses, no variable above V. Neither
-count may be above 2147483647, the limit of solvers for a variable. The `%` line that ends SATLIB's files is refused, as
+It reads DIMACS text, and LRAT as text or binary. The `p cnf V C` line must agree with the body: C clauses, no variable above V.
+Neither count may be above 2147483647, the limit of solvers for a variable. The `%` line that ends SATLIB's files is refused, as
 CaDiCaL refuses it: remove it and what follows.
 
-CaDiCaL exits with 20 if the formula is unsatisfiable. It writes binary LRAT by default, so `--no-binary` is needed. We used CaDiCaL 3.1.1, commit
-`601d873c26b9061c6f35a5a39d59a18ed175010e`. Leave `--factor=1` off.
+CaDiCaL exits with 20 if the formula is unsatisfiable. We used CaDiCaL 3.1.1, commit
+`601d873c26b9061c6f35a5a39d59a18ed175010e`. It writes binary LRAT unless told `--no-binary`, and RAT steps with new variables only
+with `--factor=1`. Both forms and both kinds of steps are accepted. Before 1.9.0 it wrote binary ids in another form, which is
+not read.
 
 ## Running the checks
 
 `tests/run.sh` runs the proved build and its tests, the AnTT check, both sets of planted bugs, the model and the program on
-the hand-written certificates, the program's refusals, and the comparison with `lrat-check` and CaDiCaL described below. A
+the hand-written certificates, the program's refusals, and the comparison with `lrat-trim` and CaDiCaL described below. A
 step whose tool is not named in the environment is skipped, and the large certificates are skipped unless
 `regenerate.sh --large` has made them. A run that skipped something exits 3 and says in how many steps (`--allow-skips` makes
 that 0). For the whole of it:
@@ -117,7 +129,7 @@ that 0). For the whole of it:
     (cd UPSTREAM/antt && cargo build --release -p antt)          # the AnTT checker
     (cd UPSTREAM/rattle && bazel build --output_groups=code //library/{core,os,access,heap,global,alloc,std})
                                                                  # the library's interfaces, for a build without proofs
-    tests/certificates/regenerate.sh [--large]                   # builds CaDiCaL and lrat-check, makes the certificates
+    tests/certificates/regenerate.sh [--large]                   # builds CaDiCaL and lrat-trim, makes the certificates
     tests/program/build.sh                                       # the program without proofs, into .cache/unsatcert_cli
 
     ANTT_CHECK="UPSTREAM/antt/target/release/antt check" UNSATCERT_WORKSPACE=DIR \
@@ -128,57 +140,48 @@ this module (`bazel_dep(name = "unsatcert")` with a `local_path_override` to thi
 Rattle's library proofs are checked once and not for each planted bug. `BUILD_COMMAND` replaces `bazel` there. The scripts
 need `tsx`, git, make and a C and C++ compiler. `tests/check.sh` and `tests/mutants/` also run alone.
 
-- 35 `#[test]` functions in Rattle: accepting and rejecting certificates through `replay`, `check` and `Checker`, one per
-  rejection reason, and two for the example.
-- 30 hand-written certificates in `tests/certificates/small/`, each with its exact verdict and reason, run on a
-  reference model written in TypeScript (`tests/model/`) and on the compiled program.
+- 45 `#[test]` functions in Rattle: accepting and rejecting certificates through `verify`, `replay`, `check` and `Checker`, one per
+  rejection reason, the readers, and two for the example.
+- 39 hand-written certificates in `tests/certificates/small/`, each with its exact verdict and reason, run on a reference model
+  written in TypeScript (`tests/model/`) and on the compiled program, as text and in binary.
 - What the program says and how it exits when it refuses a formula or cannot write (`tests/program/`).
-- 6 CaDiCaL certificates and 156 corrupted copies (a hint dropped or swapped, a literal flipped, an id repeated,
-  a truncation, a clause replaced by a tautology): the program and the model agree on all 162. They reject 132 of the
-  copies. The other 24 are accepted, by `lrat-check` too (a corruption does not always break a proof), and CaDiCaL finds the
-  formula of every accepted file unsatisfiable. In 19 copies the change makes the formula satisfiable; all 19 are rejected.
-- The same for the large certificates and their copies, if they are there. The program, the model and `lrat-check` accept all
-  the originals, small and large, and CaDiCaL finds their formulas unsatisfiable.
+- CaDiCaL's certificates and corrupted copies of them (a hint dropped or swapped, a literal flipped, a RAT step moved to another
+  literal, an id repeated, a truncation, a clause replaced by a tautology): the program, given text and binary, and the model
+  agree on verdict and reason. Whatever they accept, `lrat-trim` at commit `4231949` accepts too, and CaDiCaL finds the formula
+  unsatisfiable.
 
-`lrat-check` alone would be weak evidence. At that commit it does not refuse a step whose hints end without a conflict: for the
-satisfiable formula `p cnf 1 1`, `1 0` and the one step `2 0 1 0` it prints `c VERIFIED`. So the run asks CaDiCaL as well.
+The 7 certificates that are checked in have 194 such copies. 161 are rejected and 33 accepted, since a corruption does not always
+break a proof. In 25 copies the change makes the formula satisfiable, and all of them are rejected. The 6 large certificates that
+`regenerate.sh --large` makes, up to 22 MB, go through the same.
 
-Passing these shows that we accept what CaDiCaL writes by default on these files. It does not prove that every valid
+There is one difference on purpose: `lrat-trim` wants a RAT step to name every clause that it is resolved with, and this checker
+does not if that resolvent needs no more hints. `lrat-check` of drat-trim is no reference here. It reads no binary, refuses
+some correct RAT steps, and at commit `2e3b2dc` it does not refuse a step whose hints end without a conflict: for the satisfiable
+formula `p cnf 1 1`, `1 0` and the one step `2 0 1 0` it prints `c VERIFIED`.
+
+Passing these shows that we accept what CaDiCaL writes on these files. It does not prove that every valid
 certificate is accepted.
 
 ## Planted bugs
 
-`tests/mutants/patches/` has 10 small changes to the code, each of which makes the code wrong: a `scan` that calls a clause
-unit when two literals are open, a `follows` that says `Ok` when the hints run out, an `is_false` that ignores the stamp, a `new`
-that sets `refuted` for every formula, an `add` that does not move its stamp on, and six more. The proved build must fail on each, and it does: 7 stop at an open
-goal, and 3 because the proof written by hand no longer fits. The second kind is weaker evidence, since a harmless edit
-can also break a proof.
+`tests/mutants/patches/` has 18 small changes to the code, each of which makes the code wrong: a `scan` that calls a clause unit
+when two literals are open, a `follows` that says `Ok` when the hints run out, a RAT scan that skips the first clause, an `add_rat`
+that still promises entailment, a DIMACS reader that swaps the sign, lets a comment swallow the lines behind it or ignores the
+clause count, a binary number that shifts too far, and ten more. The proved build must fail on each, and it does: 14 stop at an
+open goal, and 4 because the proof written by hand no longer fits. The second kind is weaker evidence, since a harmless edit can
+also break a proof. `tests/mutants/lemmas.sh` does the same to five definitions of the specification.
 
     UNSATCERT_WORKSPACE=DIR tests/mutants/proved.sh      # DIR as above
 
-## Speed
-
-Wall time, median of 21 runs, and the memory peak, on an Intel Core Ultra 9 285H, Linux 7.3.5; `lrat-check` is the C checker
-from drat-trim at `2e3b2dc`, built with `gcc -O2`. Certificates are CaDiCaL's, made by
-`tests/certificates/regenerate.sh --large`.
-
-| Certificate | Size | `unsatcert_cli` | `lrat-check` |
-|---|---|---|---|
-| pigeonhole 8 | 5.7 MB | 0.026 s, 15 MB | 0.073 s, 34 MB |
-| random 3-SAT, 250 variables, seed 7 | 13.9 MB | 0.074 s, 18 MB | 0.145 s, 35 MB |
-| random 3-SAT, 250 variables, seed 1 | 22.0 MB | 0.095 s, 27 MB | 0.222 s, 35 MB |
-
-Both tools do the same forward replay up to the empty clause, and `lrat-check` also supports RAT steps. The table compares
-two programs, not two algorithms.
-
 ## Layout
 
-- `checker/` -- the library: `src/lib.rt`, `src/tests.rt`, `specs/Lib.antt`, `proofs/`.
+- `checker/` -- the library: `src/lib.rt` (the checker and `verify`), `src/dimacs.rt`, `src/lrat.rt`, `src/tests.rt`, `specs/`, `proofs/`.
+  `BUILD.bazel` in the root names it `//:unsatcert`.
 - `checker/check/` -- lets the AnTT checker see the specs and lemmas alone, in a second, with no Rattle compiler. Its
-  `unsatcert/types.antt` is written by hand: it stands in for the types that the compiler generates from `src/lib.rt`. The
+  `unsatcert/types.antt` is written by hand: it stands in for the types that the compiler generates from `src/`. The
   proved build does not read it.
 - `example/` -- `follows_from`, a small use of `check` with a theorem of its own.
-- `cli/` -- the command-line program with the DIMACS and LRAT readers.
+- `cli/` -- the command-line program, a `main` around `verify`.
 - `tests/` -- as above.
 
 ## Related work

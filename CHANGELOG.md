@@ -1,5 +1,29 @@
 # Changelog
 
+## 0.2.0
+
+- New `verify(formula, certificate)`: from the bytes of a DIMACS file and of an LRAT certificate to `Ok`, which is proved to mean
+  that the file describes a formula that no assignment satisfies. What a DIMACS file says is defined in `checker/specs/Dimacs.antt`.
+- `read_dimacs` and `read_lrat` moved from the program into the library, and `read_dimacs` is proved to read what the file says.
+- Binary LRAT, which CaDiCaL writes by default, is read and told from text by its first byte.
+- RAT steps are accepted, and steps may name new variables: `Checker::add_rat`, `Resolvent`, `Step::Add { resolvents, .. }`. `replay`,
+  `check` and `is_refuted` promise the same as before.
+- New `Literal::from_dimacs`, and the name `Formula` for `Vec<Clause>`.
+- `UnknownHint`, `HintNotUnit` and `Failure::Rejected` say which hint and which clause.
+- A clause with a literal and its negation is accepted without hints.
+- The speed table is gone until it is measured again.
+
+From 0.1 to 0.2:
+
+- Label: `@unsatcert//:unsatcert`. `@unsatcert//checker:unsatcert` still works.
+- Add `resolvents: vec![]` to each `Step::Add`.
+- `match` on `Rejection`: `UnknownHint { hint }`, `HintNotUnit { hint }`, a new `ResolventNotRefuted { clause }`, and
+  `TooManySkippedVariables` for `UnknownVariable`. `Failure::Rejected` has a field `id`. A step with a hint too few, which was
+  `NoConflict`, is mostly `ResolventNotRefuted` in `replay`; from `Checker::add` it is still `NoConflict`.
+- Contracts: a `Checker` is seen as `Replay { formula, implied }` and no longer as the formula, so `self.now` becomes `self.now.formula`.
+  `add` promises entailment while `implied` is true, which it stays if you never call `add_rat`.
+- The program prints `step N, clause ID: reason`, and `the certificate is not LRAT at byte N`.
+
 ## 0.1.1
 
 - New `replay(formula, steps) -> Result<(), Failure>`: like `check`, and on failure it says which step (counting from 0) was
