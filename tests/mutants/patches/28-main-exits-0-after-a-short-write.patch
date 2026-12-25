@@ -1,0 +1,12 @@
+# The program exits with 0 although only a part of its line was written.
+--- a/cli/src/main.rt
++++ b/cli/src/main.rt
+@@ -148,7 +148,7 @@
+         say(STANDARD_ERROR, ": note: the formula has an empty clause, so any certificate would do");
+     }
+     match output.write(&line) {
+-        Ok(count) if count == line.len() => Ok(status),
++        Ok(_) => Ok(status),
+         _ => Err(String::from("cannot write the verdict")),
+     }
+ }

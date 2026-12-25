@@ -1,0 +1,13 @@
+# The program tells its version and exits with 0 although two files are named behind the question.
+--- a/cli/src/main.rt
++++ b/cli/src/main.rt
+@@ -48,9 +48,6 @@
+ {
+     let _program = arguments.next_bytes()?;
+     let question = arguments.next_bytes()?;
+-    if arguments.next_bytes().is_some() {
+-        return None;
+-    }
+     if question == b"--version" {
+         return Some(" 0.2.1");
+     }

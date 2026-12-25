@@ -1,0 +1,12 @@
+# What is no verdict is written without the name of the program in front.
+--- a/cli/src/main.rt
++++ b/cli/src/main.rt
+@@ -190,7 +190,7 @@
+     requires plain { (file ≡ 1) ⊎ (file ≡ 2) }
+     always io { (paths : specs.Paths) → Kept (specs.Judging paths) io.log }
+ {
+-    let mut line = b"unsatcert_cli".to_vec();
++    let mut line = Vec::new();
+     line.extend_from_slice(&printable(text.as_bytes()));
+     line.push(b'\n');
+     matches!(io::write(file, &line), Ok(count) if count == line.len())
