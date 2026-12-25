@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.2.1 - 2026-12-26
+
+- The archive of the program is made on GitHub, by a build with all proofs, and tested there. `gh attestation verify` shows that.
+- New options `--version` and `--help`. They print to standard output and exit with 0.
+- The program is proved to exit with 0, when it is given two files, only after the whole line `s VERIFIED` was written. What it
+  writes besides a verdict is proved to be one printable line that begins with `unsatcert_cli`, on standard error too.
+- If a formula has an empty clause, for which any certificate would do, the program says so on standard error. The verdict is the
+  same as before.
+- If a certificate is not LRAT, the message asks whether it is DRAT and names `--lrat`. This is `NotLrat` with `{}`, so a program
+  that compares the text will see it. The status stays 1.
+- `docs/guarantees.md` lists what is promised, what holds it, and what is not promised.
+- The documents say what each exit status means, how little memory is too little, and that the program needs an x86-64-v3
+  processor, which is more than AVX2.
+- Tested now: DRAT proofs through `drat-trim`, comments between clauses, wrong arguments, and little memory.
+
+Nothing changes for a caller of the library. In proofs about the program, `says_why` is `says_else`, and `main` promises more.
+
 ## 0.2.0 - 2026-12-25
 
 - New `verify(formula, certificate)`: from the bytes of a DIMACS file and of an LRAT certificate to `Ok`, which is proved to mean

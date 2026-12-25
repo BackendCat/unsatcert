@@ -52,7 +52,7 @@ bazel_dep(name = "unsatcert")
 git_override(
     module_name = "unsatcert",
     remote = "https://github.com/BackendCat/unsatcert.git",
-    tag = "v0.2.0",
+    tag = "v0.2.1",
 )
 
 bazel_dep(name = "rattle")
@@ -101,21 +101,27 @@ A function of yours can promise something about a certificate: [`example/`](exam
 ## Command line
 
 ```sh
-curl -LO https://github.com/BackendCat/unsatcert/releases/download/v0.2.0/unsatcert-0.2.0-linux-x86_64.tar.gz
-curl -LO https://github.com/BackendCat/unsatcert/releases/download/v0.2.0/unsatcert-0.2.0-linux-x86_64.tar.gz.sha256
-sha256sum -c unsatcert-0.2.0-linux-x86_64.tar.gz.sha256 && tar -xf unsatcert-0.2.0-linux-x86_64.tar.gz
+curl -LO https://github.com/BackendCat/unsatcert/releases/download/v0.2.1/unsatcert-0.2.1-linux-x86_64.tar.gz
+gh attestation verify unsatcert-0.2.1-linux-x86_64.tar.gz --repo BackendCat/unsatcert \
+  --signer-workflow BackendCat/unsatcert/.github/workflows/release.yml --source-ref refs/tags/v0.2.1
+tar -xf unsatcert-0.2.1-linux-x86_64.tar.gz
 
 cadical --lrat -q formula.cnf certificate.lrat
-unsatcert-0.2.0-linux-x86_64/unsatcert_cli formula.cnf certificate.lrat
+unsatcert-0.2.1-linux-x86_64/unsatcert_cli formula.cnf certificate.lrat
 ```
 
-This is one static file for x86-64 Linux with AVX2, from a build with all proofs. [Building it yourself](docs/verification.md#building-and-the-program) needs Rattle.
+This is one static file for Linux on an x86-64-v3 processor. The second command asks whether [our workflow](.github/workflows/release.yml) on GitHub made it from this tag, with all proofs, and tested it. [Building it yourself](docs/verification.md#building-and-the-program) needs Rattle.
 
-It prints `s VERIFIED` and exits with 0, or `s NOT VERIFIED: reason` and 1. If it cannot read its input or write the verdict, it exits with 2. A script should ask for exit status 0: a write that was cut short can leave the words `s VERIFIED` in front of a 2.
+| Exit status | Meaning |
+|---|---|
+| 0 | It printed `s VERIFIED` |
+| 1 | It printed `s NOT VERIFIED: reason`, also if the certificate is no LRAT but, say, DRAT |
+| 2 | No verdict: it cannot read a file or write the verdict, or the formula is not DIMACS text |
+| any other | No verdict: a signal ended it, mostly for want of memory |
 
-Give the solver and the checker the same file, and let nothing change it meanwhile. Each reads it for itself, and the verdict is about the bytes that the checker got. `verify` on bytes that you hold has no such gap.
+Ask for status 0: a write cut short can leave the words `s VERIFIED` in front of a 2. `--version` and `--help` exit with 0 too.
 
-Text and binary certificates are told apart by their first byte.
+Give the solver and the checker the same file, and let nothing change it meanwhile. The verdict is about the bytes that the checker got. `verify` on bytes that you hold has no such gap.
 
 ## Guarantees
 
@@ -130,9 +136,9 @@ In a build with proofs, the compiler has checked these for every input:
 
 Two short files say what these words mean: `Unsatisfiable` in [`checker/specs/Lib.antt`](checker/specs/Lib.antt), and what a DIMACS file says in [`checker/specs/Dimacs.antt`](checker/specs/Dimacs.antt).
 
-The certificate readers are proved to return without a panic, but not to read right, because `replay` is proved for any steps at all: a misread certificate can lose a verdict and never make one.
+The command has a proof of its own: it writes `s VERIFIED` only after it has read the file that its first argument names from beginning to end, and only if no assignment satisfies the formula in those bytes. Given two files, it exits with 0 only after writing that whole line. [`cli/specs/Lib.antt`](cli/specs/Lib.antt) says it exactly. This rests on [a few assumptions about the system](docs/verification.md#what-the-command-assumes-of-the-system), such as ordinary files and open standard streams. That it finishes, and that it gives the right reason for a refusal, is tested and not proved.
 
-The command has a proof of its own: it writes `s VERIFIED`, and exits with 0, only after it has read the file that its first argument names from beginning to end, and only if no assignment satisfies the formula in those bytes. [`cli/specs/Lib.antt`](cli/specs/Lib.antt) says it exactly. This rests on [a few assumptions about the system](docs/verification.md#what-the-command-assumes-of-the-system), such as ordinary files and open standard streams. That it finishes, and that it gives the right reason for a refusal, is tested and not proved.
+**[All promises](docs/guarantees.md)**, what holds each, and what we do not promise.
 
 ## Speed
 
@@ -150,8 +156,9 @@ Milliseconds, the median of 21 runs in which the programs took turns, on a lapto
 ## Limits
 
 - A refusal means only that this certificate was not accepted, not that the formula is satisfiable.
-- A formula is one `p cnf` line that matches the clauses, then clauses that each end in 0. Words are separated by spaces and tabs, lines end with LF or CRLF, and a comment takes a whole line. Remove the `%` line that ends SATLIB's files.
-- The command holds both files in memory. Besides that, memory grows with the largest variable number, at 16 bytes each, and with the largest id, at 24. A tiny file that names variable 100000000 takes 1.5 GB, and each step of a certificate can skip 2^24 variables (256 MB) or ids (384 MB). Running out of memory or stack aborts without a verdict.
+- With an empty clause, a lone `0`, a formula is unsatisfiable, and any certificate is accepted. The command notes that on standard error.
+- A formula is one `p cnf` line that matches the clauses, then clauses that each end in 0. Words are separated by spaces and tabs, lines end with LF or CRLF, and a comment takes a whole line. Remove the `%` line that ends SATLIB's files, and unpack `.cnf.xz`. A refusal of a formula names no line.
+- The command holds both files in memory. Besides that, memory grows with the largest variable number, at 16 bytes each, and with the largest id, at 24. A tiny file that names variable 100000000 takes 1.5 GB, and each step of a certificate can skip 2^24 variables (256 MB) or ids (384 MB). Running out of memory or stack aborts without a verdict. Under `ulimit -v`, the command needs 270000 to start.
 - Time can grow with the square of the size of a file that was made to be slow. For files that you do not trust, limit their size, the memory and the time.
 - DRAT is not read; `drat-trim` turns it into LRAT. Binary certificates from CaDiCaL before 1.9.0 write ids in another form and cannot be read.
 - The Rattle compiler is not itself verified; its [threat model](https://github.com/anthropics/rattle/blob/3237c1496bb7566637d2bacf51c67d8c984d4e56/rattle/docs/THREAT_MODEL.md) lists what you trust.

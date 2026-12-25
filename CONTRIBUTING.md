@@ -30,6 +30,9 @@ A step whose tool is missing is skipped and named; a change is ready when no ste
 - A change to the code needs a case in `checker/src/tests.rt` or in `tests/certificates/small/`: a proof does not show
   that the specification is what a user wants.
 - A new planted bug is a patch in `tests/mutants/patches` that the proved build must refuse.
+- A new promise gets a row in `docs/guarantees.md`, with what holds it. A row leaves or gets weaker only with a line in the changelog.
+- A release is a tag `v*`: `.github/workflows/release.yml` makes its archive and a draft. The version is in `MODULE.bazel`, in
+  `cli/src/main.rt` (a test compares the two) and in the README.
 - If you change an example, change the document that shows it: `tests/readme.sh` compares them.
 - Comments say why, not what. Text in code and documents is plain ASCII, except for AnTT's own symbols and real output.
 - One change in one commit, with a one-line message that says what it does.
