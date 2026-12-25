@@ -67,6 +67,15 @@ jobs:
       - name: Archive of the program from the proved build
         run: tools/release.sh "$VERSION" "$RUNNER_TEMP/workspace/bazel-bin/external/unsatcert+/cli/unsatcert_cli"
 
+      # Before anything of npm or of the other checkers runs here, since that could change the archive. A test that fails later still
+      # ends this job, and then nothing is signed.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release
+          path: .scratch/release/
+          if-no-files-found: error
+          include-hidden-files: true
+
       - name: Solver and other checkers, for the comparison
         run: |
           npm install --global tsx@4.23.16
@@ -80,13 +89,6 @@ jobs:
           export UNSATCERT_PROGRAM="$RUNNER_TEMP/unsatcert-$VERSION-linux-x86_64/unsatcert_cli"
           tsx --test --test-reporter=dot tests/model/small.test.mts tests/program/refusals.test.mts
           tsx tests/certificates/differential.mts tests/certificates/solver=7
-
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: release
-          path: .scratch/release/
-          if-no-files-found: error
-          include-hidden-files: true
 
       - name: Planted bugs are refused by the proved build
         env:
