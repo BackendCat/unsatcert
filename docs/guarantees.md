@@ -1,8 +1,8 @@
 # What unsatcert promises
 
 The rows are about version 0.2.1. *Proof*: AnTT checked the contract that is named, for every input, in a build with
-proofs. *Tests* are named `file: function` or by the name of the case, in `checker/src/tests.rt` and `tests/`, and run for each
-release on the program in its archive. *Nothing*: we mean it, and no check of ours holds it.
+proofs. *Tests* are named `file: function` or by the name of the case, in `checker/src/tests.rt` and `tests/`. Those of
+the program run on the one in the archive of the release. *Nothing*: we mean it, and no check of ours holds it.
 
 **The proofs say when `VERIFIED` is right, and never that it comes.** A checker that refuses everything keeps them all. That good certificates are taken is tested.
 
@@ -67,7 +67,8 @@ release on the program in its archive. *Nothing*: we mean it, and no check of ou
 
 - **AnTT, Rattle's compiler, and the definitions** in `Dimacs.antt` and `Unsatisfiable`.
 - **That the download is what we say.** The attestation says which workflow made the archive, from which commit. You then trust GitHub, that workflow, and the
-  compiler that it downloads by its hash. The archive's `.sha256` only shows that it arrived whole. To trust less, build it yourself.
+  compiler that it downloads by its hash. Whoever can write to the repository can also move a tag and have it signed again. The archive's `.sha256`
+  only shows that it arrived whole. To trust less, build it yourself.
 - **Ordinary files, open standard streams, an x86-64-v3 processor**, which is more than AVX2.
 - **That the solver got the same file.** Changed meanwhile, unpacked or preprocessed by the solver, it is another one. The verdict is about the bytes that we read.
 

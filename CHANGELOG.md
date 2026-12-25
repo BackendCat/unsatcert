@@ -1,13 +1,14 @@
 # Changelog
 
-## 0.2.1 - 2026-12-26
+## 0.2.1 - 2026-12-25
 
 - The archive of the program is made on GitHub, by a build with all proofs, and tested there. `gh attestation verify` shows that.
 - New options `--version` and `--help`. They print to standard output and exit with 0.
 - The program is proved to exit with 0, when it is given two files, only after the whole line `s VERIFIED` was written. What it
   writes besides a verdict is proved to be one printable line that begins with `unsatcert_cli`, on standard error too.
-- If a formula has an empty clause, for which any certificate would do, the program says so on standard error. The verdict is the
-  same as before.
+- If a formula has an empty clause, for which any certificate would do, the program says so on standard error, before the
+  verdict, which is the same as ever. A script that joins both outputs will see it. For this, an accepted formula is read twice,
+  which takes up to twice the time if the formula is most of the work.
 - If a certificate is not LRAT, the message asks whether it is DRAT and names `--lrat`. This is `NotLrat` with `{}`, so a program
   that compares the text will see it. The status stays 1.
 - `docs/guarantees.md` lists what is promised, what holds it, and what is not promised.
