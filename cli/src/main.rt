@@ -1,5 +1,5 @@
 //! Usage: unsatcert_cli FORMULA.cnf CERTIFICATE.lrat. Prints "s VERIFIED" and exits 0, or says why not and exits 1.
-//! Exits 2 without a verdict if it cannot read its input or write its answer.
+//! Exits 2 without a verdict if it cannot read its input or write its answer. `--version` and `--help` exit 0.
 //! The library's `verify` decides. That "s VERIFIED" is written only about the bytes of the first file is proved too.
 
 #![targets("x86_64-linux")]
@@ -14,13 +14,20 @@ use std::io;
 use unsatcert::{Refusal, verify};
 
 const NO_VERDICT: u8 = 2;
+const STANDARD_OUTPUT: u32 = 1;
 const STANDARD_ERROR: u32 = 2;
 const BLOCK: usize = 1 << 16;
 
 fn main() -> u8
     always io { Kept (specs.Judging (specs.paths_in this-call.inputs.arguments)) io.log }
-    ensures io { result ≡ 0 → specs.IsRefuted (specs.paths_in this-call.inputs.arguments) io.log }
+    ensures io {
+        result ≡ 0 → specs.IsQuestion this-call.inputs.arguments
+        ⊎ (specs.IsRefuted (specs.paths_in this-call.inputs.arguments) io.log × specs.IsSaid io.log)
+    }
 {
+    if let Some(answer) = about_itself(&mut env::args()) {
+        return if say(STANDARD_OUTPUT, answer) { 0 } else { NO_VERDICT };
+    }
     let judged = match two_paths(&mut env::args()) {
         Some((formula, certificate)) => judge_files(formula, certificate),
         None => Err(String::from("usage: unsatcert_cli FORMULA.cnf CERTIFICATE.lrat")),
@@ -28,10 +35,29 @@ fn main() -> u8
     match judged {
         Ok(status) => status,
         Err(reason) => {
-            give_up(&reason);
+            // Standard error may be closed too, and then only the status tells.
+            say(STANDARD_ERROR, &format!(": {reason}"));
             NO_VERDICT
         }
     }
+}
+
+/// `None` unless the only argument is a question about the program.
+fn about_itself(arguments: &mut Args) -> Option<&'static str>
+    ensures { result ≢ None → specs.IsQuestion arguments.old }
+{
+    let _program = arguments.next_bytes()?;
+    let question = arguments.next_bytes()?;
+    if arguments.next_bytes().is_some() {
+        return None;
+    }
+    if question == b"--version" {
+        return Some(" 0.2.1");
+    }
+    if question == b"--help" {
+        return Some(" 0.2.1, usage: unsatcert_cli FORMULA.cnf CERTIFICATE.lrat");
+    }
+    None
 }
 
 /// `None` unless exactly two are given behind the program's name.
@@ -78,7 +104,10 @@ fn judge_files(formula: OsString, certificate: OsString) -> Result<u8, String>
     requires plain { specs.IsPath formula × specs.IsPath certificate }
     requires io { length io.old ≡ 0 }
     always io { Kept (specs.Judging (record { formula = formula; certificate = certificate })) io.log }
-    ensures io { result ≡ Ok 0 → specs.WasRefuted (record { formula = formula; certificate = certificate }) this-call.ends }
+    ensures io {
+        result ≡ Ok 0 → specs.WasRefuted (record { formula = formula; certificate = certificate }) this-call.ends
+        × specs.WasSaid this-call.ends
+    }
 {
     judge(formula, certificate)
 }
@@ -90,7 +119,7 @@ fn judge(formula: OsString, certificate: OsString) -> Result<u8, String>
     requires are_paths { specs.IsPath formula × specs.IsPath certificate }
     requires io { length io.old ≡ 0 }
     always io { Kept (specs.Judging paths) io.log }
-    ensures io { result ≡ Ok 0 → specs.WasRefuted paths this-call.ends }
+    ensures io { result ≡ Ok 0 → specs.WasRefuted paths this-call.ends × specs.WasSaid this-call.ends }
 {
     let Ok(mut formula) = File::open(formula) else {
         return Err(String::from("cannot read the formula's file"));
@@ -115,6 +144,9 @@ fn judge(formula: OsString, certificate: OsString) -> Result<u8, String>
             (line, 1)
         }
     };
+    if status == 0 && verify(&formula_bytes, b"").is_ok() {
+        say(STANDARD_ERROR, ": note: the formula has an empty clause, so any certificate would do");
+    }
     match output.write(&line) {
         Ok(count) if count == line.len() => Ok(status),
         _ => Err(String::from("cannot write the verdict")),
@@ -153,12 +185,13 @@ fn read_to_end(file: &mut File) -> Option<Vec<u8>>
     }
 }
 
-/// Standard error may be closed too, and then only the status tells.
-fn give_up(reason: &str)
+/// Writes one line that begins with the program's name, so that it never looks like a verdict. `false` if not all was written.
+fn say(file: u32, text: &str) -> bool
+    requires plain { (file ≡ 1) ⊎ (file ≡ 2) }
     always io { (paths : specs.Paths) → Kept (specs.Judging paths) io.log }
 {
-    let line = format!("unsatcert_cli: {reason}\n");
-    if !line.is_empty() {
-        let _ = io::write(STANDARD_ERROR, line.as_bytes());
-    }
+    let mut line = b"unsatcert_cli".to_vec();
+    line.extend_from_slice(&printable(text.as_bytes()));
+    line.push(b'\n');
+    matches!(io::write(file, &line), Ok(count) if count == line.len())
 }

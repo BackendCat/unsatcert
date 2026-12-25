@@ -18,11 +18,15 @@ export const VERIFIED = "s VERIFIED";
 const NOT_VERIFIED = "s NOT VERIFIED: ";
 const NO_VERDICT = "unsatcert_cli: ";
 
-/** All that the program does when it says this one line: a verdict on standard output, or on standard error why there is none. */
-export function answerThatSays(line: string): Answer {
-  if (line === VERIFIED) return { status: 0, stdout: `${line}\n`, stderr: "" };
-  if (line.startsWith(NOT_VERIFIED)) return { status: 1, stdout: `${line}\n`, stderr: "" };
-  return { status: 2, stdout: "", stderr: `${line}\n` };
+/** All that the program does when it says these lines, of which the last tells how it ends: verdicts go to standard output. */
+export function answerThatSays(...lines: string[]): Answer {
+  const isVerdict = (line: string) => line === VERIFIED || line.startsWith(NOT_VERIFIED);
+  const last = lines.at(-1);
+  return {
+    status: last === VERIFIED ? 0 : last?.startsWith(NOT_VERIFIED) ? 1 : 2,
+    stdout: lines.filter(isVerdict).map((line) => `${line}\n`).join(""),
+    stderr: lines.filter((line) => !isVerdict(line)).map((line) => `${line}\n`).join(""),
+  };
 }
 
 /** The line that the verdict asks for. The model does not know the end of two of them, which then begin like this. */

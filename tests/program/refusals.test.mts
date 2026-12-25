@@ -1,7 +1,7 @@
-// What the program says and how it exits when there is no verdict, and when a binary certificate is no LRAT.
+// What the program says and how it exits when there is no verdict, when a certificate is no LRAT, and when it is asked about itself.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
@@ -22,6 +22,9 @@ function shell(line: string, dimacs = "p cnf 1 2\n1 0\n-1 0\n") {
   return spawnSync("bash", ["-c", line, program, formula, certificate], { encoding: "utf8" });
 }
 
+const notLratAt = (offset: number) =>
+  `s NOT VERIFIED: the certificate is not LRAT at byte ${offset}; is it DRAT? CaDiCaL writes LRAT with --lrat`;
+
 // Written byte by byte, for no text encodes to these.
 const brokenBinaries: [name: string, bytes: number[], offset: number][] = [
   ["the id 0", [0x61, 0, 0, 2, 4, 0], 2],
@@ -34,7 +37,7 @@ const brokenBinaries: [name: string, bytes: number[], offset: number][] = [
 for (const [name, bytes, offset] of brokenBinaries) {
   test(`refuses a binary certificate with ${name}`, () => {
     const answer = runProgram(program, "p cnf 1 2\n1 0\n1 -1 0\n", Uint8Array.from(bytes));
-    assert.deepEqual(answer, answerThatSays(`s NOT VERIFIED: the certificate is not LRAT at byte ${offset}`));
+    assert.deepEqual(answer, answerThatSays(notLratAt(offset)));
   });
 }
 
@@ -69,6 +72,48 @@ test("reads a file whose name is not UTF-8", () => {
   const run = shell(`name=$(dirname "$1")/$'\\xff.cnf'; cp "$1" "$name"; "$0" "$name" "$2"`);
   assert.deepEqual([run.status, run.stdout], [0, "s VERIFIED\n"]);
 });
+
+test("asks whether a DRAT proof is one", () => {
+  assert.deepEqual(runProgram(program, "p cnf 1 2\n1 0\n-1 0\n", "0\n"), answerThatSays(notLratAt(1)));
+});
+
+test("counts the clauses past the comments between them", () => {
+  const answer = runProgram(program, "c 7\np cnf 1 2\nc 1 0\n1 0\nc 9 0\n-1 0\nc 3\n", "3 0 1 2 0\n");
+  assert.deepEqual(answer, answerThatSays("s VERIFIED"));
+});
+
+test("says that any certificate would do for a formula with an empty clause", () => {
+  for (const certificate of ["", "3 0 1 2 0\n", "no LRAT"]) {
+    const answer = runProgram(program, "p cnf 1 2\n1 0\n0\n", certificate);
+    const note = "unsatcert_cli: note: the formula has an empty clause, so any certificate would do";
+    assert.deepEqual(answer, answerThatSays(note, "s VERIFIED"));
+  }
+});
+
+const usage = "usage: unsatcert_cli FORMULA.cnf CERTIFICATE.lrat";
+for (const [name, line] of [["none", '"$0"'], ["one", '"$0" "$1"'], ["three", '"$0" "$1" "$2" "$2"'], ["a question and two files", '"$0" --version "$1" "$2"']]) {
+  test(`tells the usage for the wrong arguments: ${name}`, () => {
+    const run = shell(line);
+    assert.deepEqual([run.status, run.stdout, run.stderr], [2, "", `unsatcert_cli: ${usage}\n`]);
+  });
+}
+
+test("tells its version, which is that of the module", () => {
+  const version = readFileSync(new URL("../../MODULE.bazel", import.meta.url), "utf8").match(/version = "(.*)"/)?.[1];
+  const [asked, helped] = [shell('"$0" --version'), shell('"$0" --help')];
+  assert.deepEqual([asked.status, asked.stdout, asked.stderr], [0, `unsatcert_cli ${version}\n`, ""]);
+  assert.deepEqual([helped.status, helped.stdout, helped.stderr], [0, `unsatcert_cli ${version}, ${usage}\n`, ""]);
+  assert.deepEqual([shell('"$0" --version >/dev/full').status, shell('"$0" --help >&-').status], [2, 2]);
+});
+
+// Too little for the formula, for the certificate, and to start at all. A signal ends it, and which one is not promised.
+for (const kilobytes of [400_000, 300_000, 200_000]) {
+  test(`gives no verdict in ${kilobytes} KB of memory`, () => {
+    const run = shell(`ulimit -c 0; ulimit -v ${kilobytes}; exec "$0" "$1" "$2"`, "p cnf 100000000 1\n100000000 0\n");
+    assert.ok(run.status !== 0 && run.status !== 1, `exits with ${run.status}`);
+    assert.equal(run.stdout, "");
+  });
+}
 
 test("names the file that it cannot read", () => {
   const run = shell(`"$0" "$1" "$2.missing"`);

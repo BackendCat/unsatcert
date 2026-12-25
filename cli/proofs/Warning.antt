@@ -1,4 +1,4 @@
--- A write to standard error is a call of the program's own, in session 0, and leaves the files as they are.
+-- A write to standard output or standard error is a call of the program's own, in session 0, and leaves the files as they are.
 from Prim.Native.Nat use suc, zero, ℕ
 from Rattle.std.specs.Lemmas.Files use no_files, stage_after
 from Rattle.std.specs.System.Files use
@@ -8,6 +8,7 @@ from Rattle.std.specs.System.Io use Writes
 from RattleDenotation.Platform use Exchange
 from RattleDescriptions.Io.Sessions use Log, OwnStep, Preserves, Step, history, no_calls, own_calls, then_call
 from native.Bool use eqb
+from native.List use length
 from std.Bool use Bool, cond, false, true
 from std.List use List, [], ◌++◌, ◌∷◌
 from std.Logic use inl, inr, ◌⊎◌
@@ -43,20 +44,27 @@ unfolding last_or
 last_is _ _ [] = refl
 last_is _ call (first ∷ rest) = last_is first call rest
 
-pub may_warn {κ} : (Claim : Log → Type κ) (bytes : List ℕ) (old : List Exchange) → Claim no_calls
-  → ((log : Log) (call : Exchange) → IsWrite 2 bytes call → Claim log → Claim (then_call log 0 call))
-  → (step : Step) → OwnStep (Writes 2 bytes old) step → Preserves (WithFiles Claim) step
-may_warn Claim bytes old at_first may step own = record {
+abbrev is_standard_write : (file : ℕ) (bytes : List ℕ) (call : Exchange) → Type 0
+is_standard_write file bytes call =
+  is_standard (record call { request = record { name = "write"; arguments = [ file, length bytes ]; sent = [ bytes ] } }) ≡ true
+
+pub may_write {κ} : (Claim : Log → Type κ) (file : ℕ) (bytes : List ℕ) (old : List Exchange) → (file ≡ 1) ⊎ (file ≡ 2)
+  → Claim no_calls → ((log : Log) (call : Exchange) → IsWrite file bytes call → Claim log → Claim (then_call log 0 call))
+  → (step : Step) → OwnStep (Writes file bytes old) step → Preserves (WithFiles Claim) step
+may_write Claim file bytes old is_stream at_first may step own = record {
   at_first = (no_files {0}, at_first);
   keeps = λ kept.
     let it = own.holds in
     let same : it.call ≡ step.call =
       sym (last_is it.call it.call old) ∙ ap (last_or it.call) it.is_next ∙ last_is it.call step.call (own_calls step.before) in
-    let is : IsWrite 2 bytes it.call = record {
+    let is : IsWrite file bytes it.call = record {
       request = λ i. record { name = sym it.name i; arguments = sym it.arguments i; sent = sym it.sent i };
       at_most = it.at_most;
     } in
-    let fits : is_standard it.call ≡ true = λ i. is_standard (record it.call { request = sym is.request i }) in
+    let stands : is_standard_write file bytes it.call = elim is_stream [
+        inl is_output ↦ subst (λ file. is_standard_write file bytes it.call) (sym is_output) refl
+      | inr is_error ↦ subst (λ file. is_standard_write file bytes it.call) (sym is_error) refl ] in
+    let fits : is_standard it.call ≡ true = (λ i. is_standard (record it.call { request = sym is.request i })) ∙ stands in
     subst (WithFiles Claim) {x = then_call step.before 0 it.call} {y = then_call step.before step.session step.call}
       (λ i. then_call step.before (own.is_own i) (same i))
       (own_call_fits step.before it.call fits kept.0, may step.before it.call is kept.1);

@@ -1,6 +1,9 @@
 """LRAT certificate checker in Rattle."""
 
-module(name = "unsatcert")
+module(
+    name = "unsatcert",
+    version = "0.2.1",
+)
 
 bazel_dep(name = "rattle")
 local_path_override(

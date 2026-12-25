@@ -7,20 +7,24 @@ pub mod Judge
 from Prim.Native.Nat use ℕ, ◌≤◌
 from Rattle.core.specs.Lemmas.Auto use auto, with_lists
 from Rattle.std.specs.Lemmas.Fs use Means, ghost_for, may_do, was_ok
-from Rattle.std.specs.System.Fs.Clauses use Ghost, IsRead, MayDo, OpenFile
+from Rattle.std.specs.System.Env use Takes, bytes_of
+from Rattle.std.specs.System.Fs.Clauses use Ghost, IsRead, IsWrite, MayDo, OpenFile
 from Rattle.std.specs.System.Io use bytes_read, count_of
 from Rattle.unsatcert_cli.crate.needs use
-  give_up-write-always-goal, printable-loop-byte-preserved-goal, read_to_end-blocks-preserved-goal,
-  read_to_end-read-count-requires-goal
-from Rattle.unsatcert_cli.crate.proofs.Warning use may_warn
-from Rattle.unsatcert_cli.specs use HasRead, IsNext, IsPrintable, Judging, Paths, read_on, reads, says_why
+  about_itself-returns-then-eq-2-goal, about_itself-returns-then-eq-goal, printable-loop-byte-preserved-goal,
+  read_to_end-blocks-preserved-goal, read_to_end-read-count-requires-goal, say-matches!write-always-goal
+from Rattle.unsatcert_cli.crate.proofs.Warning use may_write
+from Rattle.unsatcert_cli.specs use HasRead, IsNext, IsPrintable, Judging, Paths, help, own_name, read_on, reads, says_else,
+  version
 from RattleDenotation.Platform use Exchange
 from RattleDescriptions.Io.Known use Session
 from RattleDescriptions.Io.Sessions use Log
+from RattleGenerated.Prelude use None, Option, Some
 from RattleIntegers.Integer use pos
+from RattleOwnership.References use RefValue
 from RattleLanguage.Options use all
 from native.List use take
-from std.Bool use Bool, ◌&&◌
+from std.Bool use Bool, false, true, ◌&&◌
 from std.List use List, [], ◌++◌, ◌∷◌
 from std.Logic use inl, inr
 from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
@@ -60,9 +64,47 @@ read_to_end-blocks-preserved generics ghosts known =
     (subst (HasRead ghosts.path known.blocks.file.descriptor _) (sym (more ∙ ap (λ b. known.blocks.bytes ++ b) block)) grown,
      so_far.1, so_far.2)
 
-pub give_up-write-always {𝓁} : give_up-write-always-goal {𝓁}
-give_up-write-always known step own paths =
-  may_warn (Judging paths) _ known.io.old tt (λ _ _ is earlier. (earlier, says_why _ is)) step own
+pub say-matches!write-always {𝓁} : say-matches!write-always-goal {𝓁}
+say-matches!write-always known step own paths =
+  let text = known.printable.result in
+  let grown : known.borrow-extend_from_slice.new ≡ own_name ++ text =
+    grind only (with_lists, known.extend_from_slice.ensures.value, known.deref.ensures.value, known.to_vec-line.ensures.value) in
+  let is_line : known.matches!deref.result.now ≡ own_name ++ text ++ [ 10 ] =
+    grind only (with_lists, known.matches!deref.ensures.value, known.push.ensures.value, grown) in
+  may_write (Judging paths) known.args.file _ known.io.old known.requires.plain.plain tt
+    (λ _ call is earlier.
+      (earlier, says_else known.args.file text known.requires.plain.plain known.printable.ensures.value
+        (subst (λ line. IsWrite known.args.file line call) is_line is)))
+    step own
+
+is_none : {A : Type 0} (left : Option A) → false ≡ elim left [ Some _ ↦ true | None ↦ false ] → left ≡ None
+is_none None _ = refl
+is_none (Some _) is = absurd (cc only is)
+
+two_arguments : {all one two three : List (List ℕ)} {a b c : Option (RefValue (List ℕ))} (first second : RefValue (List ℕ))
+  → Takes all (bytes_of a) one → a ≡ Some first → Takes one (bytes_of b) two → b ≡ Some second → Takes two (bytes_of c) three
+  → c ≡ None → all ≡ [ first.now, second.now ]
+two_arguments {all} {one} {two} {three} first second takes_a is_a takes_b is_b takes_c is_c =
+  let front : all ≡ first.now ∷ one = subst (λ taken. Takes all (bytes_of taken) one) is_a takes_a in
+  let middle : one ≡ second.now ∷ two = subst (λ taken. Takes one (bytes_of taken) two) is_b takes_b in
+  let back : (two ≡ []) × (three ≡ []) = subst (λ taken. Takes two (bytes_of taken) three) is_c takes_c in
+  rw (front, middle, back.0) refl
+
+pub about_itself-returns-then-eq {𝓁} : about_itself-returns-then-eq-goal {𝓁}
+about_itself-returns-then-eq known _ =
+  let is_version : known.in_ok-question.field-0.now ≡ version = grind (with_lists, known.eq.ensures.value, known.if-eq.is) in
+  (known.in_ok-_program.field-0.now, inl (
+    two_arguments known.in_ok-_program.field-0 known.in_ok-question.field-0 known.next_bytes-_program.ensures.value
+      known.in_ok-_program.is known.next_bytes-question.ensures.value known.in_ok-question.is known.next_bytes.ensures.value
+      (is_none _ (sym known.if-is_some.is ∙ known.is_some.ensures.value)) ∙ ap (λ question. [ known.in_ok-_program.field-0.now, question ]) is_version))
+
+pub about_itself-returns-then-eq-2 {𝓁} : about_itself-returns-then-eq-2-goal {𝓁}
+about_itself-returns-then-eq-2 known _ =
+  let is_help : known.in_ok-question.field-0.now ≡ help = grind (with_lists, known.eq-2.ensures.value, known.if-eq-2.is) in
+  (known.in_ok-_program.field-0.now, inr (
+    two_arguments known.in_ok-_program.field-0 known.in_ok-question.field-0 known.next_bytes-_program.ensures.value
+      known.in_ok-_program.is known.next_bytes-question.ensures.value known.in_ok-question.is known.next_bytes.ensures.value
+      (is_none _ (sym known.if-is_some.is ∙ known.is_some.ensures.value)) ∙ ap (λ question. [ known.in_ok-_program.field-0.now, question ]) is_help))
 
 all_append : (test : ℕ → Bool) (front back : List ℕ) → all test (front ++ back) ≡ (all test front && all test back)
 all_append test [] back = refl

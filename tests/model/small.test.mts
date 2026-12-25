@@ -1,4 +1,5 @@
-// Each FILE.expect holds the one line that the program says about FILE.cnf and FILE.lrat, with every number in it.
+// Each FILE.expect holds what the program says about FILE.cnf and FILE.lrat, with every number in it: the verdict, or why there
+// is none, and in a line before that what it notes.
 // The program is under test only if UNSATCERT_PROGRAM names it.
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
@@ -13,19 +14,20 @@ const read = (name: string, extension: string) => readFileSync(new URL(`${name}.
 
 for (const name of cases) {
   const [cnf, lrat] = [read(name, "cnf"), read(name, "lrat")];
-  const expected = read(name, "expect").replace(/\n$/, "");
+  const expected = read(name, "expect").replace(/\n$/, "").split("\n");
   test(`reference model: ${name}`, () => {
     const { line, isBeginning } = lineFor(checkFiles(cnf, lrat));
-    assert.equal(isBeginning ? expected.slice(0, line.length) : expected, line);
+    const last = expected.at(-1);
+    assert.equal(isBeginning ? last?.slice(0, line.length) : last, line);
   });
   if (programPath === undefined) continue;
   test(`compiled program: ${name}`, () => {
-    assert.deepEqual(runProgram(programPath, cnf, lrat), answerThatSays(expected));
+    assert.deepEqual(runProgram(programPath, cnf, lrat), answerThatSays(...expected));
   });
   const binary = toBinary(lrat);
   if (binary === undefined) continue;
   test(`compiled program, binary certificate: ${name}`, () => {
-    assert.deepEqual(runProgram(programPath, cnf, binary), answerThatSays(expected));
+    assert.deepEqual(runProgram(programPath, cnf, binary), answerThatSays(...expected));
   });
 }
 

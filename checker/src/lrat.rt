@@ -12,7 +12,7 @@ pub struct NotLrat {
 
 impl Display for NotLrat {
     fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
-        write!(f, "the certificate is not LRAT at byte {}", self.offset)
+        write!(f, "the certificate is not LRAT at byte {}; is it DRAT? CaDiCaL writes LRAT with --lrat", self.offset)
     }
 }
 
