@@ -7,7 +7,7 @@ Check that a SAT solver was right to say "unsatisfiable": a Rattle library and a
 [![platform: x86-64 Linux](https://img.shields.io/badge/platform-x86--64%20Linux-e9a93c)](#limits)
 [![license: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
-Rattle is a Rust-like language whose compiler checks proofs about the code. It is a research preview, and nobody has audited this library.
+Rattle is a Rust-like language whose compiler checks proofs about the code. It is a research preview, and nobody has audited unsatcert.
 
 ## Example
 
@@ -80,7 +80,7 @@ rattle_binary(
 )
 ```
 
-`bazel run //:program` proves, compiles and runs it. The first run also checks Rattle's library: some minutes, up to 14 GiB.
+`bazel run //:program` proves, compiles and runs it. The first run also checks Rattle's library: minutes, up to 14 GiB.
 
 ## Library
 
