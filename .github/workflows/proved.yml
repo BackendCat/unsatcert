@@ -5,12 +5,13 @@ on:
     branches: [main]
   pull_request:
   workflow_dispatch:
+  workflow_call:
 
 permissions:
   contents: read
 
 concurrency:
-  group: proved-${{ github.ref }}
+  group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -19,12 +20,23 @@ jobs:
     timeout-minutes: 120
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # tools/release.sh dates the archive by the last commit that changed more than the README
+          persist-credentials: false
+
+      - name: A tag names the version of MODULE.bazel
+        run: |
+          version=$(sed -n 's/^    version = "\(.*\)",$/\1/p' MODULE.bazel)
+          [ "$GITHUB_REF_TYPE" != tag ] || [ "$GITHUB_REF_NAME" = "v$version" ]
+          echo "VERSION=$version" >> "$GITHUB_ENV"
 
       - uses: BackendCat/rattle-prebuilt@9bde8fad45121c3e5e35e1cc96818e9d8195668a # v1
         with:
           url: https://github.com/BackendCat/rattle-prebuilt/releases/download/rattle-3237c1496/rattle-3237c1496-linux-x86_64.tar.zst
           sha256: b731d6d0c3fdf9127c165cf757b36b632e22212b0be28afb4628922cb0bb698f
-          into: .cache
+          into: .cache/upstream
+
+      - run: ln -s upstream/rattle .cache/rattle
 
       - name: Free disk
         run: sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/lib/android
@@ -52,20 +64,34 @@ jobs:
           bazel build @unsatcert//checker:unsatcert @unsatcert//example:example @unsatcert//cli:unsatcert_cli
           bazel test @unsatcert//checker:unsatcert_test @unsatcert//example:example_test
 
+      - name: Archive of the program from the proved build
+        run: tools/release.sh "$VERSION" "$RUNNER_TEMP/workspace/bazel-bin/external/unsatcert+/cli/unsatcert_cli"
+
+      - name: Solver and other checkers, for the comparison
+        run: |
+          npm install --global tsx@4.23.16
+          tests/certificates/regenerate.sh --tools
+
+      # The program is taken out of the archive again, so that what is tested is what people download.
+      - name: Tests of the program in the archive
+        run: |
+          (cd .scratch/release && sha256sum -c ./*.sha256)
+          tar -xf .scratch/release/*.tar.gz -C "$RUNNER_TEMP"
+          export UNSATCERT_PROGRAM="$RUNNER_TEMP/unsatcert-$VERSION-linux-x86_64/unsatcert_cli"
+          tsx --test --test-reporter=dot tests/model/small.test.mts tests/program/refusals.test.mts
+          tsx tests/certificates/differential.mts tests/certificates/solver=7
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release
+          path: .scratch/release/
+          if-no-files-found: error
+          include-hidden-files: true
+
       - name: Planted bugs are refused by the proved build
         env:
           UNSATCERT_WORKSPACE: ${{ runner.temp }}/workspace
         run: tests/mutants/proved.sh
-
-      - name: Library of the compiler without proofs, for the program tests
-        working-directory: .cache/rattle
-        run: bazel build --jobs=4 --local_resources=memory=12288 --output_groups=code //library/{core,os,access,heap,global,alloc,std}
-
-      - name: Program without proofs, model and refusal tests
-        run: |
-          npm install --global tsx@4.23.16
-          tests/program/build.sh
-          UNSATCERT_PROGRAM=$PWD/.cache/unsatcert_cli tsx --test --test-reporter=dot tests/model/small.test.mts tests/program/refusals.test.mts
 
       - name: Disk and memory
         if: always()
