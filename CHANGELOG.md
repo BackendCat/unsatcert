@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.2.0
+## 0.2.0 - 2026-12-25
 
 - New `verify(formula, certificate)`: from the bytes of a DIMACS file and of an LRAT certificate to `Ok`, which is proved to mean
   that the file describes a formula that no assignment satisfies. What a DIMACS file says is defined in `checker/specs/Dimacs.antt`.
@@ -15,7 +15,8 @@
 - A clause with a literal and its negation is accepted without hints.
 - A formula with a carriage return that no line feed follows is refused, in comments too. Some programs end a line there.
 - The line of a refusal is proved to be one line of printable ASCII, so that no reason can look like a verdict.
-- The speed table is gone until it is measured again.
+- The speed is measured again, beside three other checkers, in `docs/verification.md`.
+- The command can be downloaded, as one static file for x86-64 Linux.
 
 From 0.1 to 0.2:
 

@@ -212,6 +212,32 @@ whose hints end without a conflict, so it is no reference in the tests.
 Passing these shows that we accept what CaDiCaL writes on these files. It does not prove that every valid
 certificate is accepted.
 
+## Speed
+
+Measured on 2026-12-25 on a laptop with a Core Ultra 9 285H, 16 cores and a mean load of 3 to 4 from other programs. The five
+commands took turns, 21 rounds. The numbers are medians of the wall time in milliseconds, with the start of the process:
+
+| Certificate | Size | unsatcert | `lrat-trim -q` | `lrat-trim -q -S --no-trim` | `lrat-check` | `cake_lpr` |
+|---|---|---|---|---|---|---|
+| pigeonhole-8, text | 5.7 MB | 49.4 | 51.4 | 45.9 | 104.7 | 697 |
+| pigeonhole-8, binary | 2.6 MB | 40.7 | 46.4 | 40.4 | -- | 523 |
+| pigeonhole-8 with RAT steps, text | 3.1 MB | 35.7 | 37.3 | 33.7 | 80.2 | 377 |
+| pigeonhole-8 with RAT steps, binary | 1.4 MB | 31.6 | 32.4 | 30.1 | -- | 324 |
+| parity-24, text | 0.6 MB | 12.0 | 11.8 | 11.3 | -- | 166 |
+| parity-24, binary | 0.2 MB | 8.7 | 7.9 | 8.3 | -- | 151 |
+| random-250, text | 13.9 MB | 108.9 | 110.3 | 102.5 | 182.8 | 1560 |
+| random-250, binary | 6.6 MB | 90.4 | 93.4 | 89.5 | -- | 953 |
+| random-250, seed 1, text | 22.0 MB | 148.7 | 150.9 | 137.7 | 255.1 | 1771 |
+| random-250, seed 1, binary | 10.2 MB | 116.6 | 128.0 | 117.0 | -- | 2264 |
+
+`--` stands where `lrat-check` does not accept the file: it reads no binary, and it refuses `parity-24`. With `-S --no-trim`
+`lrat-trim` checks every addition, as unsatcert does. By default it checks only those that the refutation needs. A run varies by a
+third and more on such a machine, so differences of a few percent mean nothing. `cake_lpr` ran with its default sizes of heap and
+stack. It took up to 883 MB of memory, and the others up to 34 MB. Most of the time of `lrat-check` goes into reading numbers
+with `fscanf`, so its distance says little about the checking.
+
+The files are from CaDiCaL 3.1.1. The checkers are at the commits named under "Running the checks", built as their makefiles say.
+
 ## Planted bugs
 
 `tests/mutants/patches/` has 27 small changes to the code, each of which makes the code wrong: a `scan` that calls a clause unit

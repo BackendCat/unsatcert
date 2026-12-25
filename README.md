@@ -7,7 +7,7 @@ Check that a SAT solver was right to say "unsatisfiable": a Rattle library and a
 [![platform: x86-64 Linux](https://img.shields.io/badge/platform-x86--64%20Linux-e9a93c)](#limits)
 [![license: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
-Rattle is a Rust-like language whose compiler checks proofs about the code. It is a research preview that you build from source, which takes hours: see [Install](#install).
+Rattle is a Rust-like language whose compiler checks proofs about the code. It is a research preview, and nobody has audited this library.
 
 ## Example
 
@@ -43,7 +43,7 @@ step 0, clause 3: the hints end without a conflict
 
 ## Install
 
-First [build Rattle](https://github.com/anthropics/rattle/blob/3237c1496bb7566637d2bacf51c67d8c984d4e56/rattle/README.md#building-from-source) at commit `3237c1496bb7566637d2bacf51c67d8c984d4e56`. Its README gives four to six hours on 12 cores, with 32 GiB of memory. You also need an x86-64-v3 processor, which has AVX2 and more, and [Bazelisk](https://bazel.build/install/bazelisk) as `bazel`.
+For the command alone, take the [ready program](#command-line). For the library you need Rattle at commit `3237c1496bb7566637d2bacf51c67d8c984d4e56`: [rattle-prebuilt](https://github.com/BackendCat/rattle-prebuilt) has it built, unofficially, or [build it](https://github.com/anthropics/rattle/blob/3237c1496bb7566637d2bacf51c67d8c984d4e56/rattle/README.md#building-from-source), which its README gives four to six hours on 12 cores, with 32 GiB of memory. You also need an x86-64-v3 processor, which has AVX2 and more, and [Bazelisk](https://bazel.build/install/bazelisk) as `bazel`.
 
 Then make a folder with five files. `.bazelversion` and `.bazelrc` are copies of the ones in this repository, and `src/main.rt` is the example above. `MODULE.bazel` names both dependencies:
 
@@ -101,15 +101,21 @@ A function of yours can promise something about a certificate: [`example/`](exam
 ## Command line
 
 ```sh
+curl -LO https://github.com/BackendCat/unsatcert/releases/download/v0.2.0/unsatcert-0.2.0-linux-x86_64.tar.gz
+curl -LO https://github.com/BackendCat/unsatcert/releases/download/v0.2.0/unsatcert-0.2.0-linux-x86_64.tar.gz.sha256
+sha256sum -c unsatcert-0.2.0-linux-x86_64.tar.gz.sha256 && tar -xf unsatcert-0.2.0-linux-x86_64.tar.gz
+
 cadical --lrat -q formula.cnf certificate.lrat
-bazel-bin/cli/unsatcert_cli formula.cnf certificate.lrat
+unsatcert-0.2.0-linux-x86_64/unsatcert_cli formula.cnf certificate.lrat
 ```
+
+This is one static file for x86-64 Linux with AVX2, from a build with all proofs. [Building it yourself](docs/verification.md#building-and-the-program) needs Rattle.
 
 It prints `s VERIFIED` and exits with 0, or `s NOT VERIFIED: reason` and 1. If it cannot read its input or write the verdict, it exits with 2. A script should ask for exit status 0: a write that was cut short can leave the words `s VERIFIED` in front of a 2.
 
 Give the solver and the checker the same file, and let nothing change it meanwhile. Each reads it for itself, and the verdict is about the bytes that the checker got. `verify` on bytes that you hold has no such gap.
 
-Text and binary certificates are told apart by their first byte. Build it in a clone: [how](docs/verification.md#building-and-the-program).
+Text and binary certificates are told apart by their first byte.
 
 ## Guarantees
 
@@ -127,6 +133,19 @@ Two short files say what these words mean: `Unsatisfiable` in [`checker/specs/Li
 The certificate readers are proved to return without a panic, but not to read right, because `replay` is proved for any steps at all: a misread certificate can lose a verdict and never make one.
 
 The command has a proof of its own: it writes `s VERIFIED`, and exits with 0, only after it has read the file that its first argument names from beginning to end, and only if no assignment satisfies the formula in those bytes. [`cli/specs/Lib.antt`](cli/specs/Lib.antt) says it exactly. This rests on [a few assumptions about the system](docs/verification.md#what-the-command-assumes-of-the-system), such as ordinary files and open standard streams. That it finishes, and that it gives the right reason for a refusal, is tested and not proved.
+
+## Speed
+
+Milliseconds, the median of 21 runs in which the programs took turns, on a laptop with a Core Ultra 9 285H:
+
+| Certificate from CaDiCaL | unsatcert | [lrat-trim](https://github.com/arminbiere/lrat-trim) | [lrat-check](https://github.com/marijnheule/drat-trim) | [cake_lpr](https://github.com/tanyongkiam/cake_lpr) |
+|---|---|---|---|---|
+| pigeonhole, 5.7 MB of text | 49 | 51 | 105 | 697 |
+| random, 13.9 MB of text | 109 | 110 | 183 | 1560 |
+| random, 22.0 MB of text | 149 | 151 | 255 | 1771 |
+| the last one in binary, 10.2 MB | 117 | 128 | not read | 2264 |
+
+`lrat-trim` can also shorten certificates. `cake_lpr` is the other one here that is proved. [All ten files](docs/verification.md#speed).
 
 ## Limits
 
