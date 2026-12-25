@@ -5,8 +5,10 @@
 //   an exception, see `isOnlyOurs`. Its default mode, which skips the additions that no later step uses, is only counted.
 // - Whatever the model or the program accepts, CaDiCaL must find unsatisfiable.
 // - With UNSATCERT_PROGRAM set, the compiled program must answer exactly as the model says, for the text and for the binary form.
-// Tools come from UNSATCERT_CORPUS_DIR (default ../../.cache/corpus): lrat-trim/lrat-trim and cadical/build/cadical.
-// Exit status: 0 passed, 1 failed. It says so when CaDiCaL or the program was not there to ask.
+// - The program must accept the DRAT proof that CaDiCaL writes for the same formula, once drat-trim has turned it into LRAT.
+// Tools come from UNSATCERT_CORPUS_DIR (default ../../.cache/corpus): lrat-trim/lrat-trim, cadical/build/cadical and
+// drat-trim/drat-trim.
+// Exit status: 0 passed, 1 failed. It says so when one of the last two or the program was not there to ask.
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -20,6 +22,8 @@ const corpus = process.env.UNSATCERT_CORPUS_DIR ?? new URL("../../.cache/corpus"
 const lratTrim = join(corpus, "lrat-trim/lrat-trim");
 const cadical = join(corpus, "cadical/build/cadical");
 const hasCadical = existsSync(cadical);
+const dratTrim = join(corpus, "drat-trim/drat-trim");
+const hasDratTrim = existsSync(dratTrim);
 const scratch = mkdtempSync(join(tmpdir(), "unsatcert-diff-"));
 process.on("exit", () => rmSync(scratch, { recursive: true, force: true }));
 
@@ -55,6 +59,18 @@ function askCadical(cnf: string): Answer {
   if (status === 10) return "satisfiable";
   if (status === 20) return "unsatisfiable";
   throw new Error(`cadical ended with status ${status}, signal ${signal}`);
+}
+
+/** The LRAT form of the DRAT proof that CaDiCaL writes for an unsatisfiable formula. */
+function lratByDratTrim(cnf: string): Buffer {
+  const [formula, drat, lrat] = ["d.cnf", "d.drat", "d.lrat"].map((name) => join(scratch, name));
+  writeFileSync(formula, cnf);
+  rmSync(lrat, { force: true });
+  const solver = spawnSync(cadical, ["-q", formula, drat], { stdio: "ignore" });
+  if (solver.status !== 20) throw new Error(`cadical ended with status ${solver.status}, signal ${solver.signal}`);
+  const { status, signal } = spawnSync(dratTrim, [formula, drat, "-L", lrat], { stdio: "ignore" });
+  if (status !== 0) throw new Error(`drat-trim ended with status ${status}, signal ${signal}`);
+  return readFileSync(lrat);
 }
 
 const COPIES_OF_EACH_KIND = 6;
@@ -147,7 +163,7 @@ function mutants(cnf: string, lrat: string): Mutant[] {
 
 const tally = {
   originals: 0, originalsAcceptedByDefault: 0, copies: 0, rejected: 0, accepted: 0, acceptedByLratTrim: 0, acceptedByDefault: 0,
-  foundUnsatisfiable: 0, satisfiableAndRejected: 0,
+  foundUnsatisfiable: 0, satisfiableAndRejected: 0, acceptedFromDrat: 0,
 };
 let failures = 0;
 
@@ -183,6 +199,10 @@ function checkOriginal(name: string, cnf: string, lrat: string) {
   const reference = askLratTrim(cnf, lrat, ...CHECK_EVERY_ADDITION);
   if (reference !== "accepted") fail(name, `${reference}, about the solver's own certificate`);
   if (askLratTrim(cnf, lrat) === "accepted") tally.originalsAcceptedByDefault++;
+  if (programPath === undefined || !hasCadical || !hasDratTrim) return;
+  const fromDrat = JSON.stringify(runProgram(programPath, cnf, lratByDratTrim(cnf)));
+  if (fromDrat === JSON.stringify(answerThatSays(VERIFIED))) tally.acceptedFromDrat++;
+  else fail(`${name}, from DRAT`, `the program answers ${fromDrat}`);
 }
 
 function checkCopy(name: string, copy: Mutant) {
@@ -221,6 +241,7 @@ if (hasCadical) {
   console.log(`accepted files that CaDiCaL finds unsatisfiable: ${tally.foundUnsatisfiable}`);
   console.log(`weakened formulas that CaDiCaL finds satisfiable, all rejected: ${tally.satisfiableAndRejected}`);
 } else console.log(`skipped: no CaDiCaL at ${cadical}, so no accepted formula was solved`);
+console.log(hasDratTrim ? `DRAT proofs accepted after drat-trim: ${tally.acceptedFromDrat}` : `skipped: no drat-trim at ${dratTrim}`);
 if (programPath === undefined) console.log("skipped: the compiled program, UNSATCERT_PROGRAM is not set");
 console.log(`failures: ${failures}`);
 process.exit(failures > 0 ? 1 : 0);

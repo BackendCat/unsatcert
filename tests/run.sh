@@ -7,7 +7,7 @@
 #   UNSATCERT_WORKSPACE    a Bazel workspace that depends on this module, as in tests/mutants/proved.sh
 #   BUILD_COMMAND          replaces `bazel` in that workspace
 #   UNSATCERT_PROGRAM      the compiled program
-#   UNSATCERT_CORPUS_DIR   where tests/certificates/regenerate.sh built CaDiCaL and lrat-trim (default .cache/corpus)
+#   UNSATCERT_CORPUS_DIR   where tests/certificates/regenerate.sh built the solver and other checkers (default .cache/corpus)
 #
 # Exit status: 0 everything passed; 1 something failed; 3 nothing failed, but a step was skipped (0 with --allow-skips).
 # Any other status than 0 of any tool is a failure. Only this script decides what it skips, before it runs it.
@@ -50,6 +50,7 @@ differential() {
   if compgen -G "$certificates/large/*" > /dev/null; then expected+=("$certificates/large=6")
   else skipped_part+="no large certificates, tests/certificates/regenerate.sh --large makes them; "; fi
   [ -x "$corpus/cadical/build/cadical" ] || skipped_part+="no CaDiCaL, so no accepted formula is solved; "
+  [ -x "$corpus/drat-trim/drat-trim" ] || skipped_part+="no drat-trim, so no DRAT proof is turned into LRAT; "
   [ -n "${UNSATCERT_PROGRAM:-}" ] || skipped_part+="UNSATCERT_PROGRAM is not set, so only the model runs; "
   tsx "$certificates/differential.mts" "${expected[@]}"
 }

@@ -1,12 +1,14 @@
 #!/bin/bash
 # Rebuilds the solver-made corpus: formulas from generate-cnf.mts, certificates from CaDiCaL at a pinned commit.
 # Small files go to solver/ (checked in, with the command beside each); large ones to large/ (git-ignored).
-# Usage: tests/certificates/regenerate.sh [--large]      Needs git, make, a C++ compiler, and tsx.
+# Usage: tests/certificates/regenerate.sh [--large | --tools]      Needs git, make, a C++ compiler, and tsx.
+# With --tools it only builds CaDiCaL, lrat-trim and drat-trim, and changes no certificate.
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 work=${UNSATCERT_CORPUS_DIR:-$here/../../.cache/corpus}
 cadical_commit=601d873c26b9061c6f35a5a39d59a18ed175010e
 trim_commit=423194927df747528d5b7364806b5b77b2660c12
+drat_trim_commit=2e3b2dc0ecf938addbd779d42877b6ed69d9a985
 mkdir -p "$work"
 
 if [ ! -x "$work/cadical/build/cadical" ]; then
@@ -17,10 +19,17 @@ if [ ! -x "$work/lrat-trim/lrat-trim" ]; then
   [ -d "$work/lrat-trim" ] || git clone -q https://github.com/arminbiere/lrat-trim "$work/lrat-trim"
   (cd "$work/lrat-trim" && git checkout -q "$trim_commit" && ./configure >/dev/null && make >/dev/null)
 fi
+if [ ! -x "$work/drat-trim/drat-trim" ]; then
+  [ -d "$work/drat-trim" ] || git clone -q https://github.com/marijnheule/drat-trim "$work/drat-trim"
+  (cd "$work/drat-trim" && git checkout -q "$drat_trim_commit" &&
+    gcc -std=gnu99 -O2 -o drat-trim drat-trim.c) # its makefile asks for c99, which hides getc_unlocked
+fi
 # A checkout from before may be at another commit, and the .cmd files name the commit that was used.
 is_at() { [ "$(git -C "$work/$1" rev-parse HEAD)" = "$2" ] || { echo "$work/$1 is not at $2; remove it" >&2; exit 1; }; }
 is_at cadical "$cadical_commit"
 is_at lrat-trim "$trim_commit"
+is_at drat-trim "$drat_trim_commit"
+[ "${1:-}" != "--tools" ] || exit 0
 cadical=$work/cadical/build/cadical
 flags=(--lrat --no-binary -q)
 # Makes the solver define new variables, which takes RAT steps.
