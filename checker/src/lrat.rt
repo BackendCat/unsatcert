@@ -1,6 +1,8 @@
 //! Reads LRAT certificates step by step, as text or in CaDiCaL's binary form. Nothing here is proved right, only safe:
 //! `replay` is proved for any steps at all, so a misread certificate can lose a verdict and never make one.
 
+ghost { from Rattle.unsatcert.specs.Dimacs use Dimacs };
+
 use crate::{Clause, Literal, Resolvent, Step};
 use std::fmt::{self, Display, Formatter};
 
@@ -277,5 +279,109 @@ fn literal_of(number: i64) -> Option<Literal> {
     match i32::try_from(number) {
         Ok(number) => Literal::from_dimacs(number),
         Err(_) => None,
+    }
+}
+
+/// An LRAT file given in pieces. Keep the unfinished step and the replay state.
+/// As with verify, the proof of unsatisfiability does not rely on parsing LRAT correctly.
+#[derive(Drop)]
+pub struct Blocks {
+    checker: crate::Checker,
+    bad: Option<crate::Refusal>,
+    pending: Vec<u8>,
+    length: usize,
+    retry: usize,
+    position: usize,
+    binary: bool,
+    deleting: bool,
+}
+
+impl Blocks {
+    pub fn new(formula: &[u8]) -> Blocks
+        ensures { result.bad ≡ None → Dimacs formula.now result.checker.formula }
+    {
+        let (clauses, bad) = match crate::read_dimacs(formula) {
+            Ok(clauses) => (clauses, None),
+            Err(reason) => (Vec::new(), Some(crate::Refusal::Formula(reason))),
+        };
+        Blocks {
+            checker: crate::Checker::new(clauses), bad, pending: Vec::new(), length: 0,
+            retry: 0, position: 0, binary: false, deleting: false,
+        }
+    }
+
+    /// After an error or a refutation the caller can keep reading, for instance for a digest.
+    pub fn push(&mut self, bytes: &[u8])
+        ensures formula { self.new.checker.formula ≡ self.old.checker.formula }
+        ensures bad { self.new.bad ≡ None → self.old.bad ≡ None }
+    {
+        if self.bad.is_some() || self.checker.is_refuted() || bytes.is_empty() {
+            return;
+        }
+        if self.length == 0 {
+            self.binary = bytes[0] == b'a' || bytes[0] == b'd';
+        }
+        self.length = self.length.saturating_add(bytes.len());
+        self.pending.extend_from_slice(bytes);
+        if self.pending.len() >= self.retry {
+            self.consume(false);
+        }
+    }
+
+    /// The same conclusion as verify, also when the last number ends exactly at EOF.
+    pub fn finish(mut self) -> Result<(), crate::Refusal>
+        ensures { result ≡ Ok tt → (self.bad ≡ None) × specs.Unsatisfiable self.checker.formula }
+    {
+        if let Some(reason) = self.bad {
+            return Err(reason);
+        }
+        self.consume(true);
+        if let Some(reason) = self.bad {
+            return Err(reason);
+        }
+        if self.checker.is_refuted() {
+            return Ok(());
+        }
+        Err(crate::Refusal::Proof(crate::Failure::NoEmptyClause))
+    }
+
+    fn consume(&mut self, last: bool)
+        requires { self.old.bad ≡ None }
+        ensures { self.new.checker.formula ≡ self.old.checker.formula }
+    {
+        let mut steps = StepReader {
+            rest: &self.pending, length: self.length, is_binary: self.binary, is_deleting: self.deleting,
+        };
+        'replay: loop {
+            if self.checker.is_refuted() {
+                return;
+            }
+            let rest = steps.rest;
+            let deleting = steps.is_deleting;
+            let next = steps.next();
+            // A final decimal digit can still be followed by another digit.
+            // A failed parse may just be a split token, comment or clause.
+            if !last && (steps.rest.is_empty() || !matches!(&next, Ok(Some(_)))) {
+                self.deleting = deleting;
+                let tail = rest.to_vec();
+                // Double the input before retrying a long step, never reparse it per byte.
+                self.retry = tail.len().saturating_mul(2);
+                self.pending = tail;
+                return;
+            }
+            let step = match next {
+                Ok(Some(step)) => step,
+                Ok(None) => return,
+                Err(reason) => {
+                    self.bad = Some(crate::Refusal::Certificate(reason));
+                    return;
+                }
+            };
+            if let Err(reason) = self.checker.take(self.position, step) {
+                self.bad = Some(crate::Refusal::Proof(reason));
+                return;
+            }
+            self.position = self.position.saturating_add(1);
+        }
     }
 }

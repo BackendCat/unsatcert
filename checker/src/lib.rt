@@ -13,7 +13,7 @@ mod dimacs;
 mod lrat;
 
 pub use dimacs::{NotDimacs, read_dimacs};
-pub use lrat::{NotLrat, read_lrat};
+pub use lrat::{Blocks, NotLrat, read_lrat};
 
 /// Ids that one step may skip. Each skipped id takes a slot.
 const MAX_SKIPPED_IDS: usize = 1 << 24;

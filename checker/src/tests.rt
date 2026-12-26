@@ -546,3 +546,34 @@ fn verifies_the_bytes_of_two_files()
     let rejected = Failure::Rejected { step: 0, id: 5, reason: Rejection::ResolventNotRefuted { clause: 4 } };
     assert!(verify(FOUR_BINARY_CLAUSES, b"5 2 0 1 0\n") == Err(Refusal::Proof(rejected)));
 }
+
+fn all_splits(bytes: &[u8])
+    panics_only_if { ⊤ }
+{
+    let formula = b"p cnf 1 2\n1 0\n-1 0\n";
+    let expected = verify(formula, bytes);
+    for i in 0..bytes.len() {
+        let mut blocks = Blocks::new(formula);
+        blocks.push(&bytes[..i]);
+        blocks.push(&bytes[i..]);
+        assert!(blocks.finish() == expected);
+    }
+    let mut blocks = Blocks::new(formula);
+    for &byte in bytes {
+        blocks.push(&[byte]);
+    }
+    assert!(blocks.finish() == expected);
+}
+
+#[test]
+fn split_steps_and_comments()
+    panics_only_if { ⊤ }
+{
+    all_splits(b"3 1 0 1 0\n4 1 0 1 0\n4 d 3 4 0\n5 0 1 c comment\n2 0");
+    all_splits(b"3 d 4 0\n4 0 1 2 01");
+    all_splits(b"3 1 0 1 0\n3 d 3 junk 0\n");
+    all_splits(b"3 1 0 1 0\n3 d 3 0\n4 0 1 2 ");
+    all_splits(b"a\x06\x02\0\x02\0d\x06\x84\x01\0a\x08\0\x02\x04\0");
+    all_splits(b"d\x84");
+    all_splits(b"");
+}
