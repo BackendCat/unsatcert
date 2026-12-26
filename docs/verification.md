@@ -136,8 +136,7 @@ The tests that close or fill the output are about how the program behaves then. 
   LRAT can name variable 2147483648. Variable 100000000 already needs about 1.5 GiB in slots. Allow about 270000 KiB to start.
   Bound both files. The formula and an unfinished step can occupy their full sizes. Memory or stack exhaustion aborts without a verdict.
   Time can grow quadratically. Steps can reuse long clauses and a RAT step may visit every stored
-  clause. Within one chain of hints, the checker scans each clause of at least 64 literals only once. To reach a repeat it
-  must have found a unit and set it true. Later units cannot change that value without a conflict ending the chain.
+  clause. Each propagation pass scans a hinted clause of at least 64 literals at most once. RAT widening can scan it again.
 
 ## Building and the program
 
