@@ -1,6 +1,6 @@
 # unsatcert: calls, clauses and names for proofs
 
-Every public item with its types and clauses, and what a caller proves on top of them. The clauses are the ones in
+Types, clauses and caller proofs. See
 `checker/src/lib.rt`, `checker/src/lrat.rt` and `checker/src/dimacs.rt`; the definitions they use are in `checker/specs/`.
 
 ## Build the library example
@@ -155,7 +155,7 @@ A missing hint may be redundant or leave a later hint non-unit. Exhaustion can g
 
 ## Prove your own function
 
-[`example/`](../example/src/lib.rt) has `follows_from`, a function built on `check`. Its file begins with the line
+[`follows_from`](../example/src/lib.rt) uses `check`. Line 6 imports
 `ghost { from Rattle.unsatcert.specs use Entails };`, and its clause is
 `ensures { result ≡ true → Entails premises [ conclusion ] }`. The proofs folder of the same crate:
 
@@ -190,6 +190,6 @@ follows_from-returns known accepted a sat =
 
 ## First mistakes
 
-- A `Step::Add` without `resolvents` does not compile. Write `resolvents: vec![]` for a step that is no RAT step.
+- `Step` is `Add { id: usize, clause: Clause, hints: Vec<usize>, resolvents: Vec<Resolvent> }` or `Remove(usize)`.
 - A reached zero in the main hint list gives `UnknownHint`. A failed resolvent check gives `ResolventNotRefuted`.
 - In a clause, `self.now` of a `Checker` is a record since 0.2.0: write `self.now.formula` where 0.1 had `self.now`.
