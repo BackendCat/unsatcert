@@ -120,8 +120,8 @@ Every call returns without panic.
 The first clauses of a formula have the ids 1, 2 and so on, in order. A step takes an id above every id used before, at most
 2^24 above the next one. It may name new variables, at most 2^24 above the next one, which is the first above all in the formula
 and in the accepted steps. Steps that were not accepted do not count, and neither does the order of literals. The hints are ids of
-stored clauses, in the order of propagation: each must have all its literals false but one, or all of them false (the
-conflict). Hints after the conflict are not looked at. A clause with a literal and its negation needs no hints.
+stored clauses in propagation order. Count distinct literals that are not false. Zero gives conflict, one gives a unit and more fail the hint.
+Conflict ends the check. A clause with a literal and its negation needs no hints.
 
 `add_rat` first does what `add` does. If the hints end without a conflict, it tries a RAT step on the first literal of the
 clause: for each stored clause with the negation of that literal, it joins the two without that negation and propagates again,
@@ -145,7 +145,7 @@ counting from 0 in `steps` and `id` from the step itself. All of them print with
 | `TooManySkippedIds` | a step skips too many ids | `id` is more than 2^24 above the next one, or the checker has propagated 2^64 - 2 times |
 | `TooManySkippedVariables` | a step skips too many variables | a variable more than 2^24 above the next one |
 | `UnknownHint { hint }` | the hint 7 names no stored clause | a hint 0, a removed id, an id not yet added |
-| `HintNotUnit { hint }` | the hint 7 is not unit | the hinted clause has two literals that are not false |
+| `HintNotUnit { hint }` | the hint 7 is not unit | at least two distinct literals are not false |
 | `NoConflict` | the hints end without a conflict | the hints ran out; from `add_rat`, only for the empty clause |
 | `ResolventNotRefuted { clause }` | the hints end without a conflict, and the resolvent with clause 7 is not refuted | the hints ran out, and the step is no RAT step either, because of this stored clause |
 
