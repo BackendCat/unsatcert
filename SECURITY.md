@@ -6,7 +6,8 @@ unsatcert checks files that may come from anywhere: the formula and the certific
 
 - a certificate that the checker accepts for a formula that has a satisfying assignment;
 - a call of the library that panics or does not return, or a crash of the program on some input;
-- a theorem in `checker/` that is stated so that it is empty, or proved from an axiom;
+- a digest that is not of the bytes that the verdict beside it is about;
+- a theorem in `checker/` or `cli/` that is stated so that it is empty, or proved from an axiom;
 - a build rule that turns proofs off without saying so.
 
 Not a vulnerability, since the README says it: a file that makes the program use much memory (memory grows with the largest

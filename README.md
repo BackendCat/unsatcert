@@ -160,8 +160,9 @@ Keep inputs and tools immutable and all output and log files distinct.
 Export `expected`: the 64 hex digits that `sha256sum formula.cnf` gave on the
 machine that wrote the formula, right after that, kept with the property and the
 revision. Do not compute it here: a cut or replaced file matches its own hash, and
-the gate would pass. Run this as a shell script and require its own status 0. It
-mostly stops without a message, and `sh -x` shows at which line. CaDiCaL returns 20 for UNSAT. Its default proof
+the gate would pass. Run this as a shell script and require its own status 0. Behind
+a pipe, as in `sh gate.sh | tee log`, a shell without `pipefail` sees the status of
+`tee`, which is 0. The gate mostly stops without a message, and `sh -x` shows at which line. CaDiCaL returns 20 for UNSAT. Its default proof
 format is DRAT, so request LRAT explicitly. Set memory and time limits for the job.
 
 ```sh
