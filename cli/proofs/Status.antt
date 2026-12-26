@@ -24,26 +24,20 @@ judge-returns ghosts known =
     plain = tt;
     io = λ code is now is_now.
       let in_run = subst (λ run. MayBe run now) (sym to.0) is_now in
-      elim known.after-match-write.branch [
-          inr way ↦ absurd (cc only (is, way.value-is))
-        | inl said ↦
-            let same : code ≡ known.match-checked.value-field-1 = cc only (is, said.value-is) in
-            let is_line : known.deref-3.result.now ≡ known.answer-line.result =
-              grind only (with_lists, known.deref-3.ensures.value) in
-            let is_all : said.in-Ok-write.field-0 ≡ length known.answer-line.result =
-              said.if-write-len.is ∙ said.len.ensures.value in
-            let (call, write, added, status) = known.write.ensures.value in
-            let wrote = was_ok (λ n. n) call.result status said.in-Ok-write.is ∙ ap pos is_all in
-            let (later, are_all) = added.1 now in_run in
-            elim (known.prove now in_run) [
-                inr refused ↦ inr (same ∙ refused.0,
-                  (known.answer-line.result, refused.1, output.calls, later, call,
-                   subst (λ bytes. IsWrite 1 bytes call) is_line write, wrote,
-                   are_all ∙ ap (λ id. history id now) (to.1 ∙ third)))
-              | inl accepted ↦ inl (same ∙ accepted.0,
-                  (known.answer-line.result, accepted.1, output.calls, later, call,
-                   subst (λ bytes. IsWrite 1 bytes call) is_line write, wrote,
-                   are_all ∙ ap (λ id. history id now) (to.1 ∙ third)))
-              ]
+      let (same, all) = known.delivered.ensures.full code is in
+      let is_line : known.deref-3.result.now ≡ known.answer-line.result =
+        grind only (with_lists, known.deref-3.ensures.value) in
+      let (call, write, added, status) = known.write.ensures.value in
+      let wrote = was_ok (λ n. n) call.result status all ∙ ap pos known.len.ensures.value in
+      let (later, are_all) = added.1 now in_run in
+      elim (known.prove now in_run) [
+          inr refused ↦ inr (same ∙ refused.0,
+            (known.answer-line.result, refused.1, output.calls, later, call,
+             subst (λ bytes. IsWrite 1 bytes call) is_line write, wrote,
+             are_all ∙ ap (λ id. history id now) (to.1 ∙ third)))
+        | inl accepted ↦ inl (same ∙ accepted.0,
+            (known.answer-line.result, accepted.1, output.calls, later, call,
+             subst (λ bytes. IsWrite 1 bytes call) is_line write, wrote,
+             are_all ∙ ap (λ id. history id now) (to.1 ∙ third)))
         ];
   }

@@ -13,7 +13,7 @@ the program run on the one in the archive of the release. *Nothing*: we mean it,
 | Paths to complete reads | Proved for the calls in `Inputs`. Trust the OS and keep the files stable. |
 | Formula bytes to ordered clauses | Proved by `read_dimacs`. Two readings agree by `describes_one`. |
 | Clauses and certificate to a positive answer | Proved by `replay` and `UnsatisfiableText`. Acceptance of good input is tested. |
-| Verdict to status with two files | Proved by `Delivered`. Status 0 needs a complete verified line. Status 1 needs a complete refusal. Both include any digest lines. `exit_status` keeps the exact judge code and gives 2 for an error. |
+| Verdict to status with two files | Proved by `Delivered`. Status 0 needs a complete verified line. Status 1 needs a complete refusal. Both include any digest lines. `delivered` accepts a write exactly when the count matches the full length. `exit_status` keeps the exact judge code and gives 2 for an error. |
 | Status 2 and the receiving process | Specific error paths are tested. The proof allows giving up. Trust the receiver to check the status and save the bytes. |
 
 ## Promises

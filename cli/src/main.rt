@@ -172,8 +172,17 @@ fn judge(formula: OsString, certificate: OsString, digest: bool) -> Result<u8, S
     }
     let line = digest::answer(digest, &formula_bytes, &checked.1, line);
     prove! { specs.WasAnswer paths line status output.run };
-    match output.write(&line) {
-        Ok(count) if count == line.len() => Ok(status),
+    delivered(output.write(&line), line.len(), status)
+}
+
+/// Only a complete write commits a verdict, and it commits that verdict.
+#[inline(always)]
+fn delivered(written: io::Result<usize>, size: usize, status: u8) -> Result<u8, String>
+    ensures full { (code : ℕ) → result ≡ Ok code → (code ≡ status) × (written ≡ Ok size) }
+    ensures committed { written ≡ Ok size → result ≡ Ok status }
+{
+    match written {
+        Ok(count) if count == size => Ok(status),
         _ => Err(String::from("cannot write the verdict")),
     }
 }

@@ -7,4 +7,4 @@
 -    let line = digest::answer(digest, &formula_bytes, &checked.1, line);
 +    let line = digest::answer(false, &formula_bytes, &checked.1, line);
      prove! { specs.WasAnswer paths line status output.run };
-     match output.write(&line) {
+     delivered(output.write(&line), line.len(), status)
