@@ -57,6 +57,7 @@ jobs:
           bazel_dep(name = "rattle")
           local_path_override(module_name = "rattle", path = "$PWD/.cache/rattle")
           MODULE
+          sed -n '/^bazel_dep(name = "passhash")/,$p' MODULE.bazel >> "$RUNNER_TEMP/workspace/MODULE.bazel"
 
       - name: Proved build and its tests
         working-directory: ${{ runner.temp }}/workspace

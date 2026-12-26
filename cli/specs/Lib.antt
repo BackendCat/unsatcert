@@ -20,6 +20,10 @@ from std.Bool use true, ◌&&◌
 from std.List use List, [], ◌++◌, ◌∷◌
 from std.Logic use ◌⊎◌
 from std.Path use ◌≡◌
+from Prim.Native.Nat use ◌%◌, ◌+◌, ◌/◌
+from Rattle.sha256.specs use sha256
+from native.Bool use ltb
+from std.Bool use Bool, cond, false
 
 pub record Paths : Type 0 where
   pub formula : List ℕ
@@ -123,3 +127,20 @@ TakesPath _ None _ = Unit {0}
 -- What a finished read leaves to rely on, whatever other calls come later.
 abbrev pub Finished : (path bytes : List ℕ) → (old new : Session) → Type 0
 Finished path bytes old new = IsWholeFile path bytes new.calls × HasMade new × (new.id ≡ old.id) × (new.run ≡ old.run)
+
+abbrev pub digit : ℕ → ℕ
+digit n = cond (ltb n 10) (48 + n) (87 + n)
+
+abbrev pub hex : List ℕ → List ℕ
+hex [] = []
+hex (byte ∷ rest) = digit (byte / 16) ∷ digit (byte % 16) ∷ hex rest
+
+-- Fixed labels keep file names, including possible line feeds, out of the answer.
+abbrev pub comment : List ℕ → List ℕ → List ℕ
+comment bytes label = [ 99, 32 ] ++ hex (sha256 bytes) ++ label
+
+abbrev pub answer : Bool → List ℕ → List ℕ → List ℕ → List ℕ
+answer false _ _ line = line
+answer true formula certificate line =
+  comment formula [ 32, 32, 102, 111, 114, 109, 117, 108, 97, 10 ] ++
+  comment certificate [ 32, 32, 99, 101, 114, 116, 105, 102, 105, 99, 97, 116, 101, 10 ] ++ line

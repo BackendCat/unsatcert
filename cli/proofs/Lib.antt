@@ -11,6 +11,7 @@ from Rattle.std.specs.System.Env use Takes, bytes_of
 from Rattle.std.specs.System.Fs.Clauses use Ghost, IsRead, IsWrite, MayDo, OpenFile
 from Rattle.std.specs.System.Io use bytes_read, count_of
 from Rattle.unsatcert_cli.crate.needs use
+  digest-append_hex-loop-byte-preserved-goal, digest-append_hex-returns-goal,
   about_itself-returns-then-eq-2-goal, about_itself-returns-then-eq-goal, printable-loop-byte-preserved-goal,
   read_to_end-blocks-preserved-goal, read_to_end-read-count-requires-goal, say-matches!write-always-goal
 from Rattle.unsatcert_cli.crate.proofs.Warning use may_write
@@ -25,7 +26,7 @@ from RattleOwnership.References use RefValue
 from RattleLanguage.Options use all
 from native.List use take
 from std.Bool use Bool, false, true, ◌&&◌
-from std.List use List, [], ◌++◌, ◌∷◌
+from std.List use List, append-nil, append_assoc, [], ◌++◌, ◌∷◌
 from std.Logic use inl, inr
 from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
 
@@ -119,3 +120,9 @@ printable-loop-byte-preserved known =
       inl way ↦ one (omega only (way.value-is, way.if-byte-ge32.is)) (omega only (way.value-is, way.if-byte-le126.is))
     | inr way ↦ one (omega only way.value-is) (omega only way.value-is) ] in
   rw known.push.ensures.value (grind (all_append _ line [ _ ], known.loop-byte.invariant, last))
+
+pub digest-append_hex-loop-byte-preserved {𝓁} : digest-append_hex-loop-byte-preserved-goal {𝓁}
+digest-append_hex-loop-byte-preserved known = grind (with_lists, append_assoc)
+
+pub digest-append_hex-returns {𝓁} : digest-append_hex-returns-goal {𝓁}
+digest-append_hex-returns known = grind (with_lists, append-nil)

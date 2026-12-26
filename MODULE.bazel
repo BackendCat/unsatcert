@@ -10,3 +10,10 @@ local_path_override(
     module_name = "rattle",
     path = ".cache/rattle",
 )
+
+bazel_dep(name = "passhash")
+git_override(
+    module_name = "passhash",
+    remote = "https://github.com/BackendCat/passhash.git",
+    commit = "b2ea0442c9769d2a63950806354c7e241262e7b1",  # v0.2.0
+)

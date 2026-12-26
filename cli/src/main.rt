@@ -4,6 +4,8 @@
 
 #![targets("x86_64-linux")]
 
+mod digest;
+
 ghost { from Rattle.std.specs.System.Files use Kept };
 
 use std::env::{self, Args};
