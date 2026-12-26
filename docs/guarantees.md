@@ -106,7 +106,7 @@ with 2 would meet the return clause of `main`.
 
 ## Rebuilding a release
 
-In a source checkout on Linux x86-64 with Bazelisk as bazel, Git, curl, zstd, GNU tar, gzip and a C toolchain, `tools/rebuild.sh vX.Y.Z` fetches the tag, checks the pinned Rattle compiler package, builds the program and compares the whole archive byte for byte with the download.
+On x86-64-v3 Linux with Bazelisk as bazel, file, Git, curl, zstd, GNU tar, gzip and C tools, `tools/rebuild.sh vX.Y.Z` fetches the tag, checks the pinned Rattle compiler package, builds the program and compares the whole archive byte for byte with the download.
 
 ## Using another release
 
