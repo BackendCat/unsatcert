@@ -66,10 +66,10 @@ fn about_itself(arguments: &mut Args) -> Option<&'static str>
         return None;
     }
     if question == b"--version" {
-        return Some(" 0.3.1");
+        return Some(" 0.4.0");
     }
     if question == b"--help" {
-        return Some(" 0.3.1, usage: unsatcert_cli [--digest] FORMULA.cnf CERTIFICATE.lrat");
+        return Some(" 0.4.0, usage: unsatcert_cli [--digest] FORMULA.cnf CERTIFICATE.lrat");
     }
     None
 }

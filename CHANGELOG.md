@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.4.0 - 2026-12-26
+
+The command now reads LRAT in blocks. It can check certificates much larger than memory when the clause database fits.
+The library adds `Blocks`. The binary DRAT example shows how to convert a trace and check the resulting LRAT against the original formula.
+
 ## 0.3.1 - 2026-12-26
 
 The archive also holds the licences of bumpalo, crossbeam, fdlibm, flume and rustix, which were missing, and the README, its documents and two formulas with their LRAT certificates. Nothing in the program changed.

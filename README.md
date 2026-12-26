@@ -28,16 +28,31 @@ s NOT VERIFIED: the certificate ends without the empty clause
 
 The second call exits 1. It leaves the question open. A refused proof does not mean the talks fit.
 
+## Which proof do I have?
+
+- With [CaDiCaL 3.1.1](https://github.com/arminbiere/cadical), ask for `--lrat` (binary) or `--lrat --no-binary` (text). Both go straight to the checker.
+- For an existing **binary DRAT** file use [drat-trim](https://github.com/marijnheule/drat-trim) first. In a private directory with a fresh output name, run the following. The `-i` forces binary input. Keep the original CNF unchanged.
+
+```sh
+./drat-trim formula.cnf trace.drat -i -L converted.lrat >conversion.log &&
+  ./unsatcert_cli formula.cnf converted.lrat
+```
+
+Only the last command can give this checker's verdict. Conversion may take much more space than the trace. Stop on an error and discard any partial output. This checks unsatisfiability of the CNF. It cannot certify the converter or the history of the DRAT trace.
+
+- **FRAT** needs an elaborator such as [frat-rs](https://github.com/digama0/frat). Check the resulting LRAT with the matching CNF.
+- **VeriPB** proofs need a [pseudo-Boolean checker](https://veripb.org/) and the matching input. A filename alone cannot identify any of these formats.
+
 ## Install
 
 The command is one static file for Linux on an x86-64-v3 processor. The last three lines are the example above:
 
 <!-- script -->
 ```sh
-curl -fLO "https://github.com/BackendCat/unsatcert/releases/download/v0.3.1/unsatcert-0.3.1-linux-x86_64.tar.gz{,.sha256}" &&
-  sha256sum -c unsatcert-0.3.1-linux-x86_64.tar.gz.sha256 &&
-  tar -xf unsatcert-0.3.1-linux-x86_64.tar.gz &&
-  cd unsatcert-0.3.1-linux-x86_64/examples &&
+curl -fLO "https://github.com/BackendCat/unsatcert/releases/download/v0.4.0/unsatcert-0.4.0-linux-x86_64.tar.gz{,.sha256}" &&
+  sha256sum -c unsatcert-0.4.0-linux-x86_64.tar.gz.sha256 &&
+  tar -xf unsatcert-0.4.0-linux-x86_64.tar.gz &&
+  cd unsatcert-0.4.0-linux-x86_64/examples &&
   ../unsatcert_cli rooms.cnf rooms.lrat &&
   head -n 6 rooms.lrat > cut.lrat &&
   ../unsatcert_cli rooms.cnf cut.lrat
@@ -47,8 +62,8 @@ curl -fLO "https://github.com/BackendCat/unsatcert/releases/download/v0.3.1/unsa
 The `.sha256` shows only that the archive arrived whole. [gh](https://cli.github.com) 2.68 or later, after `gh auth login`, tells whether [our workflow](.github/workflows/release.yml) on GitHub made it from this tag. That workflow builds with all proofs and tests the program. Where a wrong verdict costs something, ask this before you unpack:
 
 ```sh
-gh attestation verify unsatcert-0.3.1-linux-x86_64.tar.gz --repo BackendCat/unsatcert \
-  --signer-workflow BackendCat/unsatcert/.github/workflows/release.yml --source-ref refs/tags/v0.3.1
+gh attestation verify unsatcert-0.4.0-linux-x86_64.tar.gz --repo BackendCat/unsatcert \
+  --signer-workflow BackendCat/unsatcert/.github/workflows/release.yml --source-ref refs/tags/v0.4.0
 ```
 
 For a program in Rattle, see [the library](#library).
