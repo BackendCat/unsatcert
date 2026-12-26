@@ -29,7 +29,8 @@ install -m 644 LICENSE "$out/$name/"
   echo "Its SHA-256 is ported from RustCrypto sha2 under the following license."
   cat tools/sha2-MIT
   echo "It contains parts of Rattle's library, https://github.com/anthropics/rattle, under the licenses below."
-  find $upstream/LICENSE $upstream/NOTICE $upstream/rattle/NOTICE $upstream/rattle/library -type f ! -name '*.rt' \
+  find $upstream/LICENSE $upstream/NOTICE $upstream/rattle/NOTICE $upstream/rattle/library \
+    $upstream/rattle/third_party/{bumpalo,crossbeam,fdlibm,flume,rustix} -type f ! -name '*.rt' \
     \( -iname '*license*' -o -iname 'copying*' -o -iname 'copyright*' -o -iname 'notice*' \) -print0 | LC_ALL=C sort -z |
     while IFS= read -r -d '' file; do
       printf '\n%s\n%s\n\n' "$(printf '=%.0s' {1..80})" "${file#"$upstream/"}"
