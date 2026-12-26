@@ -1,6 +1,6 @@
 # What unsatcert promises
 
-The rows are about version 0.3.0. *Proof*: AnTT checked the contract that is named, for every input, in a build with
+The rows are about version 0.3.1. *Proof*: AnTT checked the contract that is named, for every input, in a build with
 proofs. *Tests* are named `file: function` or by the name of the case, in `checker/src/tests.rt` and `tests/`. Those of
 the program run on the one in the archive of the release. *Nothing*: we mean it, and no check of ours holds it.
 

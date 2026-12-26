@@ -9,5 +9,5 @@
 -        return None;
 -    }
      if question == b"--version" {
-         return Some(" 0.3.0");
+         return Some(" 0.3.1");
      }
