@@ -55,6 +55,8 @@ git -c tar.umask=0022 archive HEAD -- \
   .github/workflows/proved.yml tools/sha2-MIT checker/specs/Lib.antt checker/specs/Dimacs.antt \
   cli/specs/Lib.antt example examples | tar -xf - -C "$out/$name"
 
+cp "$out/$name/example/"rooms.{cnf,lrat} "$out/$name/examples/"
+
 committed=$(git log -1 --format=%ct)
 (
   cd "$out"

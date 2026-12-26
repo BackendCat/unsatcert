@@ -25,6 +25,15 @@ done
 cd "$folder"
 env -i HOME="$work/home" PATH=/usr/bin:/bin LC_ALL=C bash -euo pipefail <<'CHECK'
 cd examples
+../unsatcert_cli rooms.cnf rooms.lrat > actual 2>&1
+head -n 6 rooms.lrat > cut.lrat
+status=0
+../unsatcert_cli rooms.cnf cut.lrat >> actual 2>&1 || status=$?
+test "$status" = 1
+diff -u - actual <<'EXPECTED'
+s VERIFIED
+s NOT VERIFIED: the certificate ends without the empty clause
+EXPECTED
 ../unsatcert_cli --digest formula.cnf certificate.lrat > actual 2>&1
 diff -u - actual <<'EXPECTED'
 c ac42a371b5a124286c410ed5dfa2e3be7ee7d5b1feac6f08e7e1715f0c3669a8  formula
