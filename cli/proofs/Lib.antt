@@ -6,16 +6,18 @@ pub mod Judge
 
 from Prim.Native.Nat use ℕ, ◌≤◌
 from Rattle.core.specs.Lemmas.Auto use auto, with_lists
+from Rattle.core.specs.Lemmas.Text.Pattern use text_eq-eq
+from Rattle.core.specs.Traits.Cmp use text_eq
 from Rattle.std.specs.Lemmas.Fs use Means, ghost_for, may_do, was_ok
 from Rattle.std.specs.System.Env use Takes, bytes_of
 from Rattle.std.specs.System.Fs.Clauses use Ghost, IsRead, IsWrite, MayDo, OpenFile
 from Rattle.std.specs.System.Io use bytes_read, count_of
 from Rattle.unsatcert_cli.crate.needs use
   digest-append_hex-loop-byte-preserved-goal, digest-append_hex-returns-goal,
-  about_itself-returns-then-eq-2-goal, about_itself-returns-then-eq-goal, printable-loop-byte-preserved-goal,
+  about_itself-returns-then-eq-2-goal, about_itself-returns-then-eq-goal, two_paths-returns-goal, printable-loop-byte-preserved-goal,
   read_to_end-blocks-preserved-goal, read_to_end-read-count-requires-goal, say-matches!write-always-goal
 from Rattle.unsatcert_cli.crate.proofs.Warning use may_write
-from Rattle.unsatcert_cli.specs use HasRead, IsNext, IsPrintable, Judging, Paths, help, own_name, read_on, reads, says_else,
+from Rattle.unsatcert_cli.specs use HasRead, IsNext, IsPrintable, Judging, Paths, digest_option, help, own_name, read_on, reads, says_else,
   version
 from RattleDenotation.Platform use Exchange
 from RattleDescriptions.Io.Known use Session
@@ -126,3 +128,12 @@ digest-append_hex-loop-byte-preserved known = grind (with_lists, append_assoc)
 
 pub digest-append_hex-returns {𝓁} : digest-append_hex-returns-goal {𝓁}
 digest-append_hex-returns known = grind (with_lists, append-nil)
+
+pub two_paths-returns {𝓁} : two_paths-returns-goal {𝓁}
+two_paths-returns known = elim known.if-digest.branch [
+    inl way ↦
+      let named : known.in_ok-first.field-0.now ≡ digest_option =
+        grind (with_lists, known.eq-digest.ensures.value, way.if-digest.is) in
+      let chosen : text_eq known.in_ok-first.field-0.now digest_option ≡ true = (text_eq-eq _ _).1 named in
+      grind (with_lists, chosen)
+  | inr way ↦ grind (with_lists) ]

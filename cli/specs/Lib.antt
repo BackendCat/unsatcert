@@ -1,6 +1,7 @@
 -- The system call log ties each verdict to two complete reads. A verified answer
 -- uses the same formula bytes for the DIMACS claim and the SHA-256 comment.
 from Prim.Native.Nat use suc, ℕ, ◌%◌, ◌+◌, ◌/◌
+from Rattle.core.specs.Traits.Cmp use text_eq
 from Rattle.sha256.specs use sha256
 pub from Rattle.std.specs.System.Files use Kept
 pub from Rattle.std.specs.System.Fs.Clauses use IsPath
@@ -26,11 +27,19 @@ pub record Paths : Type 0 where
   pub certificate : List ℕ
   pub digest : Bool
 
+-- "--digest"
+abbrev pub digest_option : List ℕ
+digest_option = [ 45, 45, 100, 105, 103, 101, 115, 116 ]
+
+abbrev pub no_paths : Paths
+no_paths = record { formula = []; certificate = []; digest = false }
+
 -- The first argument is the program's own name.
 abbrev pub paths_in : (arguments : List (List ℕ)) → Paths
-paths_in [ _, _, formula, certificate ] = record { formula = formula; certificate = certificate; digest = true }
+paths_in [ _, option, formula, certificate ] =
+  cond (text_eq option digest_option) (record { formula = formula; certificate = certificate; digest = true }) no_paths
 paths_in [ _, formula, certificate ] = record { formula = formula; certificate = certificate; digest = false }
-paths_in _ = record { formula = []; certificate = []; digest = false }
+paths_in _ = no_paths
 
 -- These calls opened the file and read on, none of them failed, and these are the bytes that they gave.
 pub data HasRead (path : List ℕ) (descriptor : ℕ) : (calls : List Exchange) (bytes : List ℕ) → Type 0 where

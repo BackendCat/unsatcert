@@ -9,7 +9,7 @@
   Status 0 with files requires the complete answer. The library API is unchanged.
 - The command uses SHA-256 from passhash 0.2.0. Who depends on the library neither names nor downloads it.
 - The README release gate checks the producer's formula hash, solver status, certificate hash,
-  checker status and full output. Tests exercise that script and five new planted bugs.
+  checker status and full output. Tests exercise that script and six new planted bugs.
 
 ## 0.2.1 - 2026-12-25
 

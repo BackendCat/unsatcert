@@ -1,0 +1,12 @@
+# Another word of eight letters before the two paths would count as --digest.
+--- a/cli/src/main.rt
++++ b/cli/src/main.rt
+@@ -72,7 +72,7 @@
+ {
+     let _program = arguments.next_bytes()?;
+     let first = arguments.next_bytes()?;
+-    let digest = first == b"--digest";
++    let digest = first.len() == 8;
+     let formula = if digest {
+         next_path(arguments)?
+     } else {

@@ -50,8 +50,8 @@ function in the library; `checker/` and `example/` are `#![total]`.
 
 `main` in `cli/` has two clauses over its system call log. Read their definitions in
 [cli/specs/Lib.antt](../cli/specs/Lib.antt). After the program name, two paths select a plain answer.
-With an extra leading argument `paths_in` selects a digest answer for the last two paths. The parser
-takes only `--digest` in that position. Rejection of other spellings is tested.
+With a leading `--digest` and two more, `paths_in` selects a digest answer for those two paths. For any other
+word there it names no file.
 
 1. `Judging` constrains every call, even an attempted write that fails. `IsNext.says_verified` requires
    `IsRefuted paths bytes earlier`. There must exist two byte strings F and C such that
@@ -298,12 +298,12 @@ and adds 156 output bytes. Neither mode reopens either path.
 
 ## Planted bugs
 
-`tests/mutants/patches/` has 36 small changes to the code, each of which makes the code wrong: a `scan` that calls a clause unit
+`tests/mutants/patches/` has 37 small changes to the code, each of which makes the code wrong: a `scan` that calls a clause unit
 when two literals are open, a `follows` that says `Ok` when the hints run out, a RAT scan that skips the first clause, an
 `add_rat` that still promises entailment, a DIMACS reader that swaps the sign, lets a comment swallow the lines behind it,
 ignores the clause count or lets a stray carriage return through, a binary number that shifts too far, a `main` that exits with
 0 on a refusal, stops at a short read, prints a verdict behind the reason of a refusal or says 0 after a short write, and
-others. The five digest changes hash the wrong file, take only the first 65536 bytes, omit the last 64 bytes,
+others. The six digest changes take any word of eight bytes for the option, hash the wrong file, take only the first 65536 bytes, omit the last 64 bytes,
 ignore the flag or put the verdict first. Each build must stop at an open goal or a written proof that no longer
 fits. The latter is weaker evidence, since a harmless edit can also break a proof. `tests/mutants/lemmas.sh`
 does the same to six definitions of the specification.
