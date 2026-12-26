@@ -332,5 +332,5 @@ does the same to six definitions of the specification.
 list of clauses without ids or hints. This library checks LRAT, the format with ids, hints and deletions that solvers
 such as CaDiCaL write.
 
-Verified LRAT checkers exist outside Rattle: the one in ACL2's community books (`projects/sat/lrat`), `lrat_isa` in Isabelle,
+Verified LRAT checkers exist outside Rattle: the one in ACL2's community books (`projects/sat/lrat`), Isabelle's `lrat_isa` for the LRUP subset,
 `cake_lpr` in CakeML, whose format extends LRAT, and the one behind Lean's `bv_decide`.
