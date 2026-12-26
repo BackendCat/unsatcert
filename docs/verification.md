@@ -162,7 +162,7 @@ The compiler is `UPSTREAM/rattle/build/rattle`.
 Then:
 
     bazel build //checker:unsatcert //example:example //cli:unsatcert_cli   # the proofs; the first build also checks Rattle's library
-    bazel test //checker:unsatcert_test //example:example_test              # 51 #[test] functions, themselves proved safe
+    bazel test //checker:unsatcert_test //example:example_test    # 53 tests. Proofs allow failed assertions here.
     bazel-bin/cli/unsatcert_cli formula.cnf certificate.lrat
     bazel-bin/cli/unsatcert_cli --digest formula.cnf certificate.lrat
 
@@ -215,7 +215,7 @@ Rattle's library proofs are checked once. See the [workflow](../.github/workflow
 `BUILD_COMMAND` replaces `bazel`. Install tsx, git, make, GNU coreutils, cmp, prlimit, Python 3, Perl, patch and C and C++ compilers.
 Set `ANTT_CHECK` before running `tests/check.sh` alone.
 
-- 51 `#[test]` functions in Rattle: accepting and rejecting certificates through `verify`, `replay`, `check` and `Checker`, one
+- 53 `#[test]` functions in Rattle: accepting and rejecting certificates through `verify`, `replay`, `check` and `Checker`, one
   per rejection reason, the readers, and two for the example.
 - 42 hand-written certificates in `tests/certificates/small/`, each with the line that the program has to print, every number
   included. They run on a reference model written in TypeScript (`tests/model/`) and on the compiled program, where the exit
