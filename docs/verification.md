@@ -37,9 +37,8 @@ nothing satisfies the formula.
 
 Rejection consumes no new id. Used ids stay taken after deletion. Each propagation uses a fresh stamp,
 so failed attempts leave no active values. Reuse of a fresh id is tested (`accepts_a_step_again_under_the_id_of_a_rejected_one` and
-`a_rejected_step_leaves_no_values_for_the_next` for the values), not proved. The stamp is a `usize`: after 2^64 - 2
-propagations, one for each step and one for each resolvent of a RAT step, every step fails with `TooManySkippedIds`, which no
-certificate comes near.
+`a_rejected_step_leaves_no_values_for_the_next` for values). At stamp exhaustion a direct `follows` call gives `TooManySkippedIds`.
+Deletion can still work.
 
 `follows_from` in `example/src/lib.rt` proves entailment on success. False means the steps did not establish it.
 

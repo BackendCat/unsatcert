@@ -191,5 +191,5 @@ follows_from-returns known accepted a sat =
 ## First mistakes
 
 - A `Step::Add` without `resolvents` does not compile. Write `resolvents: vec![]` for a step that is no RAT step.
-- A hint 0 or one that counts from 0 gives `the hint 0 names no stored clause`, since the ids start at 1.
+- A reached zero in the main hint list gives `UnknownHint`. A failed resolvent check gives `ResolventNotRefuted`.
 - In a clause, `self.now` of a `Checker` is a record since 0.2.0: write `self.now.formula` where 0.1 had `self.now`.
