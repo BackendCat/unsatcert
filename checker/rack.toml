@@ -1,0 +1,10 @@
+schema = 1
+name = "unsatcert"
+kind = "lib"
+version = "0.2.0"
+toolchain = "0.3.58"
+description = "Checks LRAT certificates: if it accepts one, the formula is proved to have no satisfying assignment"
+homepage = "https://github.com/BackendCat/unsatcert"
+license = "MIT"
+
+[dependencies]
