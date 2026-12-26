@@ -17,7 +17,8 @@ Rattle is a research preview. The command is [one download](#install) for x86-64
 
 ## Example
 
-[Three talks, two rooms](example/rooms.cnf), all at the same hour. Cut the last step from [CaDiCaL 3.1.1's proof](example/rooms.lrat) and the empty clause is missing.
+Start with [Install](#install) for the checker and [three talks in two rooms](example/rooms.cnf).
+Cut the last [proof step](example/rooms.lrat) and the empty clause is missing.
 
 <!-- output of the next script -->
 ```text
