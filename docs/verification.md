@@ -171,10 +171,8 @@ Then:
 
 On our machine the library proofs took 206 s the first time and the three crates 2 to 4 s each after that.
 
-How the released archive is made is in `.github/workflows/release.yml`. On GitHub's machines it makes the build with all proofs
-from a clean checkout, packs the program, and runs the program's tests and the comparison with CaDiCaL on what it unpacks from
-the archive. The planted bugs follow, and then a job of its own signs which workflow and which commit the archive is from. For a
-tag, it is attached to a draft that a person publishes. What this does not show is that the compiler is right: the workflow
+In `.github/workflows/release.yml`, signing waits for the proved build and the CaDiCaL comparison on the unpacked archive.
+Check the separate faults job before publishing the draft for a tag. The compiler itself must be trusted. The workflow
 downloads ours from [rattle-prebuilt](https://github.com/BackendCat/rattle-prebuilt) and checks its hash. On our laptop, a build
 without proofs gives the same bytes in two folders, and a repeated one with proofs too. `tools/release.sh` packs the same
 program into the same archive.
