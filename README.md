@@ -157,9 +157,11 @@ Use a fresh private directory with just the completed `formula.cnf`, pinned
 executables `cadical` and `unsatcert_cli`, and an independently trusted
 `tools.sha256` made with `sha256sum cadical unsatcert_cli` in that order.
 Keep inputs and tools immutable and all output and log files distinct.
-Export `expected`, the 64 lowercase hex digits from the producer's
-manifest for this formula, property and revision. Run this as a shell script
-and require its own status 0. CaDiCaL returns 20 for UNSAT. Its default proof
+Export `expected`: the 64 hex digits that `sha256sum formula.cnf` gave on the
+machine that wrote the formula, right after that, kept with the property and the
+revision. Do not compute it here: a cut or replaced file matches its own hash, and
+the gate would pass. Run this as a shell script and require its own status 0. It
+mostly stops without a message, and `sh -x` shows at which line. CaDiCaL returns 20 for UNSAT. Its default proof
 format is DRAT, so request LRAT explicitly. Set memory and time limits for the job.
 
 ```sh
