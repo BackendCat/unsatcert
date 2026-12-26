@@ -281,11 +281,10 @@ commands took turns, 21 rounds. The numbers are medians of the wall time in mill
 `--` stands where `lrat-check` does not accept the file: it reads no binary, and it refuses `parity-24`. With `-S --no-trim`
 `lrat-trim` checks every addition, as unsatcert does. By default it checks only those that the refutation needs. A run varies by
 a third and more on such a machine, so differences of a few percent mean nothing. `cake_lpr` ran with its default sizes of heap
-and stack. It took up to 883 MB of memory, and the others up to 34 MB. Most of the time of `lrat-check` goes into reading
-numbers with `fscanf`, so its distance says little about the checking.
+and stack. Peak RSS was 883 MiB for `cake_lpr` and at most 34 MiB for the others. `lrat-check` spent most time in `fscanf`.
 
-The files are from CaDiCaL 3.1.1. The checkers are at the commits named under "Running the checks", built as their makefiles
-say.
+CaDiCaL 3.1.1 supplied the files. See the external revisions above. Use `lrat-trim` at `4231949`.
+Version 0.2.0 rejects negative RAT antecedents when checking them.
 
 ### Cost of digest
 
