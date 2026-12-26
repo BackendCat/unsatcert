@@ -216,7 +216,7 @@ Termination of the command and refusal reasons are tested.
 
 For the [cost of `--digest`](docs/verification.md#cost-of-digest), see the separate comparison with 0.2.1.
 
-Milliseconds, the median of 21 runs in which the programs took turns, on a laptop with a Core Ultra 9 285H:
+Median ms over 21 alternating runs on a Core Ultra 9 285H, 25 December 2026, before the block reader:
 
 | Certificate from CaDiCaL | unsatcert | [lrat-trim](https://github.com/arminbiere/lrat-trim) | [lrat-check](https://github.com/marijnheule/drat-trim) | [cake_lpr](https://github.com/tanyongkiam/cake_lpr) |
 |---|---|---|---|---|
@@ -225,7 +225,7 @@ Milliseconds, the median of 21 runs in which the programs took turns, on a lapto
 | random, 22.0 MB of text | 149 | 151 | 255 | 1771 |
 | the last one in binary, 10.2 MB | 117 | 128 | not read | 2264 |
 
-`lrat-trim` can also shorten certificates. `cake_lpr` is the other one here that is proved. [All ten files](docs/verification.md#speed).
+`lrat-trim` uses default trimming. [All ten files](docs/verification.md#speed) include `-S --no-trim` to check every addition.
 
 ## Limits
 
