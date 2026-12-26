@@ -37,6 +37,15 @@ fn main() -> u8
         Some((formula, certificate, digest)) => judge_files(formula, certificate, digest),
         None => Err(String::from("usage: unsatcert_cli [--digest] FORMULA.cnf CERTIFICATE.lrat")),
     };
+    exit_status(judged)
+}
+
+/// Return the exact verdict code. A failed read or write has no verdict.
+#[inline(always)]
+fn exit_status(judged: Result<u8, String>) -> u8
+    always io { (paths : specs.Paths) → Kept (specs.Judging paths) io.log }
+    ensures { elim judged [ Ok status ↦ result ≡ status | Err _ ↦ result ≡ 2 ] }
+{
     match judged {
         Ok(status) => status,
         Err(reason) => {
