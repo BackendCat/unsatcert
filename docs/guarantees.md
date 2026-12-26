@@ -41,7 +41,8 @@ the program run on the one in the archive of the release. *Nothing*: we mean it,
 | Given two files, status 0 requires a full write through the LF of `s VERIFIED`. With `--digest` the same write starts with the formula and certificate comments, in that order. A short or failed write gives 2 | proof for the 0, tests for the 2 | `main` (`IsSaid`); `refusals.test.mts: full disk`, `closed output`, `digest.test.mts` (short writes) |
 | The [release gate](../README.md#release-gate) checks both identities, both statuses and the entire answer | tests | `gate.test.mts` with CaDiCaL 3.1.1, `tests/readme.sh` |
 | 1 means the certificate was refused. Unreadable inputs, bad DIMACS and wrong arguments give 2 | tests | `small.test.mts`; `refusals.test.mts: asks whether a DRAT proof is one`, `names the file that it cannot read`, `tells the usage for the wrong arguments` |
-| Too little memory gives no verdict and a status that is neither 0 nor 1: a signal, 133 or 139 in a shell, mostly without a message | tests, at 200, 300 and 400 MB | `refusals.test.mts: gives no verdict in ... KB of memory`, `digest.test.mts: a long unused certificate tail can exhaust memory before any answer` |
+| Too little memory gives no verdict and a status that is neither 0 nor 1: a signal, 133 or 139 in a shell, mostly without a message | tests, at 200, 300 and 400 MB | `refusals.test.mts: gives no verdict in ... KB of memory` |
+| With 307200000 bytes of address space, a 128 MiB certificate ending in an unused tail is hashed in full for the two-unit test | test | `digest.test.mts: hashes a long unused certificate tail under the same memory limit` |
 | `--version` prints the version, and `--help` that and the usage, on standard output with status 0. Beside another argument they are none, but names of files | tests; proof that 0 without a verdict comes only for these two | `refusals.test.mts: tells its version, which is that of the module`; `IsQuestion` |
 | The program opens the two files to read, and changes, makes and sends nothing | proof | `IsNext` |
 | It ends, if both files do | **nothing**: `main` is not proved to end, `verify` is | `#![total]` in `checker/src/lib.rt` |
@@ -68,7 +69,7 @@ the program run on the one in the archive of the release. *Nothing*: we mean it,
 
 ## What we rely on
 
-- **AnTT, Rattle's compiler, and the definitions** in `Dimacs.antt` and `Unsatisfiable`. For the digests, also the [SHA-256 definition in passhash](https://github.com/BackendCat/passhash/blob/b2ea0442c9769d2a63950806354c7e241262e7b1/hashing/sha256/specs/Lib.antt).
+- **AnTT, Rattle's compiler, and the definitions** in `Dimacs.antt` and `Unsatisfiable`. For the digests, also the [SHA-256 definition in passhash](https://github.com/BackendCat/passhash/blob/6b1ea952a0d8c188460449b521560f891eab5dfa/hashing/sha256/specs/Lib.antt).
 - **That the download is what we say.** The attestation says which workflow made the archive, from which commit. You then trust GitHub, that workflow, and the
   compiler that it downloads by its hash. Whoever can write to the repository can also move a tag and have it signed again. The archive's `.sha256`
   only shows that it arrived whole. To trust less, build it yourself.

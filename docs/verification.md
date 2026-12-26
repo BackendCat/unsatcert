@@ -75,7 +75,7 @@ The theorem holds if these are right: `checker/specs/Dimacs.antt`, `checker/spec
 checker with its native extension `nat`; Rattle's front end (the translation of source to its intermediate form is not
 verified), its logic and library contracts; the compiler executable, which is not itself verified; the model of x86
 and Linux; Bazel and its rules. For the command also `cli/specs/Lib.antt` and the
-[passhash SHA-256 definition](https://github.com/BackendCat/passhash/blob/b2ea0442c9769d2a63950806354c7e241262e7b1/hashing/sha256/specs/Lib.antt).
+[passhash SHA-256 definition](https://github.com/BackendCat/passhash/blob/6b1ea952a0d8c188460449b521560f891eab5dfa/hashing/sha256/specs/Lib.antt).
 Its implementation is proved against that definition. FIPS 180-4 specifies messages shorter than 2^64 bits.
 Upstream calls Rattle a
 research preview and says that it is not security audited. Its `rattle/docs/THREAT_MODEL.md` says of the front end: "The
@@ -126,7 +126,7 @@ The tests that close or fill the output are about how the program behaves then. 
 - Resources. The checker takes 16 bytes for each variable number up to the largest one so far, used or not, and one slot of 24
   bytes for each id up to the largest. Each step of a certificate can skip 2^24 variables (256 MB) or ids (384 MB). So a small
   file can use up memory: 43 bytes that name variable 100000000 take 1.5 GB. The largest variable that the program reads,
-  2147483647, would take 32 GiB. It buffers both files before parsing even a bad header. Bound both downloads before checking them. Running out of memory or stack is an abort and not a
+  2147483647, would take 32 GiB. It keeps the formula and any unfinished certificate step, which can take the whole file. Bound both downloads before checking them. Running out of memory or stack is an abort and not a
   verdict. The program reserves 256 MB of addresses when it starts, so below `ulimit -v 270000` it crashes at once. Time can
   grow with the square of a file's size, for example when long clauses are hinted again and again: a formula and a certificate
   of 440 KB together, made for that, took 3 s.
@@ -196,7 +196,7 @@ steps (`--allow-skips` makes that 0). For the whole of it:
     (cd UPSTREAM/rattle && bazel build --output_groups=code //library/{core,os,access,heap,global,alloc,std})
                                                                  # the library's interfaces, for a build without proofs
     tests/certificates/regenerate.sh [--large]                   # builds CaDiCaL and lrat-trim, makes the certificates
-    ln -s /path/to/passhash .cache/passhash                     # passhash v0.2.0 as pinned in MODULE.bazel
+    ln -s /path/to/passhash .cache/passhash                     # passhash v0.3.0 as pinned in MODULE.bazel
     tests/program/build.sh                                       # the program without proofs, into .cache/unsatcert_cli
 
     ANTT_CHECK="UPSTREAM/antt/target/release/antt check" UNSATCERT_WORKSPACE=DIR \
@@ -292,9 +292,10 @@ over 21 runs after one warmup. These runs were separate from the comparison abov
 | same, binary LRAT, 10.2 MB | 71.82 / 16224 | 71.98 / 16220 | 92.00 / 16220 |
 | 16 MiB comment before opposite units, ten-byte LRAT | 19.20 / 16836 | 18.90 / 16836 | 51.73 / 16836 |
 
-The default returns the existing verdict buffer without hashing or allocating a second answer.
-The static executable grew from 170696 to 175048 bytes. Digest mode scans the two buffers in memory
-and adds 156 output bytes. Neither mode reopens either path.
+These measurements predate the block reader. The new executable is 184328 bytes.
+It feeds each certificate block to `Blocks` and, in digest mode, also to SHA-256. Both modes
+continue to EOF even after an empty clause. Digest mode adds 156 output bytes.
+Neither mode reopens either path.
 
 ## Planted bugs
 

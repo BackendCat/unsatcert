@@ -1,7 +1,7 @@
 # unsatcert: calls, clauses and names for proofs
 
 Every public item with its types and clauses, and what a caller proves on top of them. The clauses are the ones in
-`checker/src/lib.rt` and `checker/src/dimacs.rt`; the definitions they use are in `checker/specs/`.
+`checker/src/lib.rt`, `checker/src/lrat.rt` and `checker/src/dimacs.rt`; the definitions they use are in `checker/specs/`.
 
 ## Build the library example
 
@@ -56,6 +56,9 @@ rattle_binary(
 | Call | Types | Clauses |
 |---|---|---|
 | `verify(formula, certificate)` | `(&[u8], &[u8]) -> Result<(), Refusal>` | `result ≡ Ok tt → UnsatisfiableText formula.now` |
+| `Blocks::new(formula)` | `(&[u8]) -> Blocks` | `result.bad = None` implies that the bytes describe the stored formula |
+| `push(bytes)` | `(&mut Blocks, &[u8])` | Keeps the formula. A recorded error cannot disappear. |
+| `finish()` | `(Blocks) -> Result<(), Refusal>` | `Ok` implies no prior error and unsatisfiability of the stored formula. |
 | `read_dimacs(bytes)` | `&[u8] -> Result<Formula, NotDimacs>` | `(formula : specs.Formula) → result ≡ Ok formula → Dimacs bytes.now formula` |
 | `read_lrat(bytes)` | `&[u8] -> Result<Vec<Step>, NotLrat>` | none: it returns, and does not panic |
 
@@ -64,6 +67,8 @@ no assignment satisfies. Both are in `Rattle.unsatcert.specs.Dimacs`, which begi
 formula at most; that is proved in `checker/proofs/Claim.antt`.
 
 `verify` reads and replays one step after another and stops at the empty clause, so what comes behind it may be anything.
+Use `Blocks::new` for certificate input in pieces. Call `push` for each piece in order, then `finish` once.
+A number, deletion, clause or comment may cross any boundary. The CLI also reads to EOF for the digest.
 `read_lrat` reads to the end. A certificate that begins with the byte `a` or `d` is binary, and any other is text. A binary one
 is a list of `a` id literals 0 hints 0 and `d` ids 0, and each number `x` is LEB128 of `2|x| + (x < 0)`.
 
