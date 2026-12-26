@@ -77,6 +77,16 @@ impl<'a> StepReader<'a> {
         }
     }
 
+    // When a number fails, the cursor is still at its beginning. A split
+    // sign, comment or binary integer might succeed on the next read.
+    fn might_continue(&self) -> bool {
+        if self.is_binary {
+            return self.rest.len() < 9;
+        }
+        let rest = &self.rest[count_blanks(self.rest)..];
+        rest.is_empty() || rest == b"-"
+    }
+
     fn mistake(&self) -> NotLrat {
         NotLrat { offset: self.length.saturating_sub(self.rest.len()) }
     }
@@ -361,7 +371,13 @@ impl Blocks {
             let next = steps.next();
             // A final decimal digit can still be followed by another digit.
             // A failed parse may just be a split token, comment or clause.
-            if !last && (steps.rest.is_empty() || !matches!(&next, Ok(Some(_)))) {
+            if !last && matches!(&next, Ok(None)) && (self.binary || rest.last() == Some(&b'\n')) {
+                self.pending = Vec::new();
+                self.deleting = false;
+                self.retry = 0;
+                return;
+            }
+            if !last && (steps.rest.is_empty() || (next.is_err() && steps.might_continue())) {
                 self.deleting = deleting;
                 let tail = rest.to_vec();
                 // Double the input before retrying a long step, never reparse it per byte.
