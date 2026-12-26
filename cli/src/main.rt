@@ -1,6 +1,6 @@
 //! Usage: unsatcert_cli [--digest] FORMULA.cnf CERTIFICATE.lrat. Prints "s VERIFIED" and exits 0, or says why not and exits 1.
 //! Exits 2 without a verdict if it cannot read its input or write its answer. `--version` and `--help` exit 0.
-//! The library's `verify` decides. That "s VERIFIED" is written only about the bytes of the first file is proved too.
+//! The library replays the steps as they arrive. That "s VERIFIED" is written only about the bytes of the first file is proved too.
 
 #![targets("x86_64-linux")]
 
@@ -13,7 +13,10 @@ use std::ffi::OsString;
 use std::fs::File;
 use std::fs::logged::Logged;
 use std::io;
-use unsatcert::{Refusal, verify};
+use unsatcert::{Blocks, Refusal, verify};
+
+ghost { from Rattle.sha256.specs use Holds, sha256 };
+ghost { from Rattle.unsatcert.specs.Dimacs use UnsatisfiableText };
 
 const NO_VERDICT: u8 = 2;
 const STANDARD_OUTPUT: u32 = 1;
@@ -141,11 +144,11 @@ fn judge(formula: OsString, certificate: OsString, digest: bool) -> Result<u8, S
     let Ok(mut certificate) = File::open(certificate) else {
         return Err(String::from("cannot read the certificate's file"));
     };
-    let Some(certificate_bytes) = read_to_end(&mut certificate) else {
+    let Some(checked) = read_certificate(&mut certificate, &formula_bytes, digest) else {
         return Err(String::from("cannot read the certificate's file"));
     };
     let mut output = io::stdout_session();
-    let (line, status) = match verify(&formula_bytes, &certificate_bytes) {
+    let (line, status) = match checked.0 {
         Ok(()) => (b"s VERIFIED\n".to_vec(), 0),
         Err(Refusal::Formula(reason)) => return Err(format!("{}", Refusal::Formula(reason))),
         Err(refusal) => {
@@ -158,7 +161,7 @@ fn judge(formula: OsString, certificate: OsString, digest: bool) -> Result<u8, S
     if status == 0 && verify(&formula_bytes, b"").is_ok() {
         say(STANDARD_ERROR, ": note: the formula has an empty clause, so any certificate would do");
     }
-    let line = digest::answer(digest, &formula_bytes, &certificate_bytes, line);
+    let line = digest::answer(digest, &formula_bytes, &checked.1, line);
     prove! { specs.WasAnswer paths line status output.run };
     match output.write(&line) {
         Ok(count) if count == line.len() => Ok(status),
@@ -195,6 +198,44 @@ fn read_to_end(file: &mut File) -> Option<Vec<u8>>
             return Some(bytes);
         }
         bytes.extend_from_slice(block.split_at(count).0);
+    }
+}
+
+fn hash_block(digest: bool, parts: sha256::Parts, bytes: &[u8]) -> Option<sha256::Parts>
+    ensures {
+        (before : List ℕ) (p : _) → (digest ≡ true → Holds parts before)
+        → result ≡ Some p → digest ≡ true → Holds p (before ++ bytes.now)
+    }
+{
+    if digest { sha256::add(parts, bytes) } else { Some(parts) }
+}
+
+/// Always finish the read, even after the first refusal or empty clause.
+fn read_certificate(file: &mut File, formula: &[u8], digest: bool) -> Option<(Result<(), Refusal>, [u8; 32])>
+    ghost paths: { specs.Paths }
+    ghost path: { List ℕ }
+    requires claim { specs.IsClaim paths File-ghosts.allows }
+    requires opened { specs.HasRead path file.old.descriptor file.old.session.calls [] }
+    ensures {
+        (checked : _) → result ≡ Some checked →
+        (bytes : List ℕ) × specs.Finished path bytes file.old.session file.new.session
+        × (digest ≡ true → checked.1 ≡ sha256 bytes)
+        × (checked.0 ≡ Ok tt → UnsatisfiableText formula.now)
+    }
+{
+    let mut proof = Blocks::new(formula);
+    let mut parts = sha256::start();
+    let mut block = [0; BLOCK];
+    'blocks: loop {
+        let Ok(count) = file.read(&mut block) else {
+            return None;
+        };
+        if count == 0 {
+            return Some((proof.finish(), sha256::finish(&parts)));
+        }
+        let bytes = block.split_at(count).0;
+        proof.push(bytes);
+        parts = hash_block(digest, parts, bytes)?;
     }
 }
 

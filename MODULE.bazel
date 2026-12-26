@@ -16,5 +16,5 @@ git_repository = use_repo_rule("@bazel_tools//tools/build_defs/repo:git.bzl", "g
 git_repository(
     name = "passhash",
     remote = "https://github.com/BackendCat/passhash.git",
-    commit = "b2ea0442c9769d2a63950806354c7e241262e7b1",  # v0.2.0
+    commit = "6b1ea952a0d8c188460449b521560f891eab5dfa",  # v0.3.0
 )

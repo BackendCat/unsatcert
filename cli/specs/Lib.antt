@@ -92,6 +92,16 @@ answer true formula certificate line =
   comment formula [ 32, 32, 102, 111, 114, 109, 117, 108, 97, 10 ] ++
   comment certificate [ 32, 32, 99, 101, 114, 116, 105, 102, 105, 99, 97, 116, 101, 10 ] ++ line
 
+-- Intermediate formatting only. The verdict below still states both complete hashes.
+abbrev pub hashed_comment : List ℕ → List ℕ → List ℕ
+hashed_comment hash label = [ 99, 32 ] ++ hex hash ++ label
+
+abbrev pub with_hash : Bool → List ℕ → List ℕ → List ℕ → List ℕ
+with_hash false _ _ line = line
+with_hash true formula hash line =
+  hashed_comment (sha256 formula) [ 32, 32, 102, 111, 114, 109, 117, 108, 97, 10 ] ++
+  hashed_comment hash [ 32, 32, 99, 101, 114, 116, 105, 102, 105, 99, 97, 116, 101, 10 ] ++ line
+
 abbrev pub ReadFile : ℕ → List ℕ → List ℕ → Log → Type 0
 ReadFile id path bytes now =
   (calls later : List Exchange) × IsWholeFile path bytes calls × (calls ++ later ≡ history id now)

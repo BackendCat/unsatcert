@@ -13,6 +13,9 @@ use Rattle.unsatcert_cli.crate.needs as needs
 from Rattle.unsatcert_cli.specs use
   Finished, HasRead, IsNext, IsPrintable, Judging, Paths, Inputs, IsRefuted, ReadFile, WasSaid, answer, closes, not_verified, opened, opens_certificate,
   opens_formula, says_not_verified, says_verified, starts, verified
+from Rattle.sha256.specs use sha256
+from Rattle.unsatcert_cli.specs use with_hash
+from std.Bool use Bool, true, false
 from Rattle.unsatcert.specs.Dimacs use UnsatisfiableText
 from RattleDenotation.Platform use Exchange
 from RattleDescriptions.Io.Known use HasMade, MayBe, Run, Session
@@ -117,13 +120,13 @@ pub judge-open-certificate-always {𝓁} : ⦃hidden : ffi-os_string-OsString-re
 judge-open-certificate-always ghosts _ =
   within_claim (ghost_for (Judging ghosts.paths)) (Judging ghosts.paths) (means_it (Judging ghosts.paths))
 
-pub judge-read_to_end-certificate_bytes-requires-clause-claim {𝓁} : ⦃hidden : ffi-os_string-OsString-read-Hidden {𝓁}⦄
-  → needs.judge-read_to_end-certificate_bytes-requires-clause-claim-goal {𝓁}
-judge-read_to_end-certificate_bytes-requires-clause-claim ghosts _ = means_it (Judging ghosts.paths)
+pub judge-read_certificate-checked-requires-clause-claim {𝓁} : ⦃hidden : ffi-os_string-OsString-read-Hidden {𝓁}⦄
+  → needs.judge-read_certificate-checked-requires-clause-claim-goal {𝓁}
+judge-read_certificate-checked-requires-clause-claim ghosts _ = means_it (Judging ghosts.paths)
 
-pub judge-read_to_end-certificate_bytes-requires-clause-opened {𝓁} : ⦃hidden : ffi-os_string-OsString-read-Hidden {𝓁}⦄
-  → needs.judge-read_to_end-certificate_bytes-requires-clause-opened-goal {𝓁}
-judge-read_to_end-certificate_bytes-requires-clause-opened ghosts known =
+pub judge-read_certificate-checked-requires-clause-opened {𝓁} : ⦃hidden : ffi-os_string-OsString-read-Hidden {𝓁}⦄
+  → needs.judge-read_certificate-checked-requires-clause-opened-goal {𝓁}
+judge-read_certificate-checked-requires-clause-opened ghosts known =
   at_its_beginning ghosts.paths.certificate errno (progress known.this-call.ends known.open-formula.io)
     (named_so (progress known.this-call.ends known.open-formula.io) known.requires.plain.are_named.1
       known.open-certificate.ensures.io.0) _ known.in-Ok-open.is
@@ -155,13 +158,20 @@ was_read id path dir it file read bytes is number (whole, made, same_id, same_ru
   let own : read.id ≡ id = same_id ∙ from.1 ∙ number in
   (read.calls, later, whole, are_all ∙ (λ i. history (own i) now))
 
+format_checked : (flag : Bool) (formula certificate hash line : List ℕ)
+  → (flag ≡ true → hash ≡ sha256 certificate)
+  → with_hash flag formula hash line ≡ answer flag formula certificate line
+format_checked false _ _ _ _ _ = refl
+format_checked true formula _ _ line hashed = ap (λ h. with_hash true formula h line) (hashed refl)
+
 pub judge-prove {𝓁} : ⦃hidden : ffi-os_string-OsString-read-Hidden {𝓁}⦄ → needs.judge-prove-goal {𝓁}
 judge-prove ghosts known now is_now =
   let to = same_after (next (progress known.this-call.ends known.open-certificate.io)) a_start known.stdout_session-output.ensures.io.0.0 in
   let in_run = subst (λ run. MayBe run now) to.0 is_now in
   let paths = ghosts.paths in
   let formula = known.in-Some.field-0 in
-  let certificate = known.in-Some-read_to_end.field-0 in
+  let (certificate, complete, hashed, unsat) =
+    known.read_certificate-checked.ensures.value _ known.in-Some-read_certificate.is in
   let first = progress known.this-call.ends known.io.old in
   let second = progress known.this-call.ends known.open-formula.io in
   let is_second = ap suc (one_more known.io.old known.open-formula.io known.open-formula.ensures.io.0.0 0
@@ -173,19 +183,19 @@ judge-prove ghosts known now is_now =
        (known.read_to_end-formula_bytes.ensures.value _ known.in-Some.is) now in_run,
      was_read 2 paths.certificate second
        (named_so second known.requires.plain.are_named.1 known.open-certificate.ensures.io.0)
-       known.in-Ok-open.field-0 known.borrow-read_to_end-2.new.session certificate known.in-Ok-open.is is_second
-       (known.read_to_end-certificate_bytes.ensures.value _ known.in-Some-read_to_end.is) now in_run) in
-  let same_formula : known.deref-3.result.now ≡ formula = grind only (with_lists, known.deref-3.ensures.value) in
-  let same_certificate : known.deref-4.result.now ≡ certificate = grind only (with_lists, known.deref-4.ensures.value) in
+       known.in-Ok-open.field-0 known.borrow-read_certificate.new.session certificate known.in-Ok-open.is is_second
+       complete now in_run) in
+  let same_formula : known.deref-2.result.now ≡ formula = grind only (with_lists, known.deref-2.ensures.value) in
   let wrap = answer paths.digest formula certificate in
-  let formatted : known.answer-line.result ≡ wrap known.match-verify.value-field-0 =
-    known.answer-line.ensures.value ∙ (λ i. answer (known.requires.plain.are_named.2 i)
-        (same_formula i) (same_certificate i) known.match-verify.value-field-0) in
-  elim known.match-verify.branch [
+  let formatted : known.answer-line.result ≡ wrap known.match-checked.value-field-0 =
+    known.answer-line.ensures.value
+    ∙ format_checked known.args.digest _ certificate _ _ hashed
+    ∙ (λ i. answer (known.requires.plain.are_named.2 i) (same_formula i) certificate known.match-checked.value-field-0) in
+  elim known.match-checked.branch [
       inl way ↦
         let judged : known.deref.result.now ≡ formula = grind only (with_lists, known.deref.ensures.value) in
-        let holds = subst UnsatisfiableText judged (known.verify.ensures.value way.in-Ok-verify.is) in
-        let says : known.match-verify.value-field-0 ≡ verified =
+        let holds = subst UnsatisfiableText judged (unsat way.in-Ok-checked.is) in
+        let says : known.match-checked.value-field-0 ≡ verified =
           way.value-field-0-is ∙ equal_clones _ _ way.to_vec.ensures.value in
         inl (way.value-field-1-is, (formula, certificate, inputs, holds, formatted ∙ ap wrap says))
     | inr way ↦
@@ -193,7 +203,7 @@ judge-prove ghosts known now is_now =
         let reason = way.deref-in_default.result.now in
         let grown : way.borrow-extend_from_slice.new ≡ way.to_vec-line.result ++ reason =
           grind only (with_lists, way.extend_from_slice.ensures.value) in
-        let says : known.match-verify.value-field-0 ≡ not_verified ++ reason ++ [ 10 ] =
+        let says : known.match-checked.value-field-0 ≡ not_verified ++ reason ++ [ 10 ] =
           way.value-field-0-is ∙ way.push.ensures.value ∙ ap (λ line. line ++ [ 10 ]) grown
           ∙ ap (λ line. (line ++ reason) ++ [ 10 ]) starts_so in
         let is_reason : way.printable.result ≡ reason = grind only (with_lists, way.deref-in_default.ensures.value) in
@@ -209,8 +219,8 @@ judge-write-requires-clause-allowed ghosts known =
   let last = next (progress known.this-call.ends known.open-certificate.io) in
   let to = same_after last a_start known.stdout_session-output.ensures.io.0.0 in
   let output = known.stdout_session-output.result in
-  let is_line : known.deref-5.result.now ≡ known.answer-line.result = grind only (with_lists, known.deref-5.ensures.value) in
-  may_say ghosts.paths output.run output known.deref-5.result.now (to.1 ∙ third) refl
+  let is_line : known.deref-3.result.now ≡ known.answer-line.result = grind only (with_lists, known.deref-3.ensures.value) in
+  may_say ghosts.paths output.run output known.deref-3.result.now (to.1 ∙ third) refl
     λ now call is_now it.
       let write = subst (λ bytes. IsWrite 1 bytes call) is_line it in
       elim (known.prove now is_now) [
@@ -230,9 +240,9 @@ judge-returns ghosts known =
       elim known.after-match-write.branch [
           inr way ↦ absurd (cc only (is, way.value-is))
         | inl said ↦
-            let is_zero : known.match-verify.value-field-1 ≡ 0 = cc only (is, said.value-is) in
-            let is_line : known.deref-5.result.now ≡ known.answer-line.result =
-              grind only (with_lists, known.deref-5.ensures.value) in
+            let is_zero : known.match-checked.value-field-1 ≡ 0 = cc only (is, said.value-is) in
+            let is_line : known.deref-3.result.now ≡ known.answer-line.result =
+              grind only (with_lists, known.deref-3.ensures.value) in
             let is_all : said.in-Ok-write.field-0 ≡ length known.answer-line.result =
               said.if-write-len.is ∙ said.len.ensures.value in
             let (call, write, added, status) = known.write.ensures.value in

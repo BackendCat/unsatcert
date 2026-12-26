@@ -12,9 +12,12 @@ from Rattle.std.specs.Lemmas.Fs use Means, ghost_for, may_do, was_ok
 from Rattle.std.specs.System.Env use Takes, bytes_of
 from Rattle.std.specs.System.Fs.Clauses use Ghost, IsRead, IsWrite, MayDo, OpenFile
 from Rattle.std.specs.System.Io use bytes_read, count_of
+from Rattle.sha256.specs use Holds
+from Rattle.unsatcert.specs.Dimacs use Dimacs
 from Rattle.unsatcert_cli.crate.needs use
   digest-append_hex-loop-byte-preserved-goal, digest-append_hex-returns-goal,
   about_itself-returns-then-eq-2-goal, about_itself-returns-then-eq-goal, two_paths-returns-goal, printable-loop-byte-preserved-goal,
+  read_certificate-blocks-preserved-goal, read_certificate-read-count-requires-goal,
   read_to_end-blocks-preserved-goal, read_to_end-read-count-requires-goal, say-matches!write-always-goal
 from Rattle.unsatcert_cli.crate.proofs.Warning use may_write
 from Rattle.unsatcert_cli.specs use HasRead, IsNext, IsPrintable, Judging, Paths, digest_option, help, own_name, read_on, reads, says_else,
@@ -66,6 +69,36 @@ read_to_end-blocks-preserved generics ghosts known =
       × (file.session.id ≡ known.args.file.old.session.id) × (file.session.run ≡ known.args.file.old.session.run)) made.is
     (subst (HasRead ghosts.path known.blocks.file.descriptor _) (sym (more ∙ ap (λ b. known.blocks.bytes ++ b) block)) grown,
      so_far.1, so_far.2)
+
+pub read_certificate-read-count-requires {𝓁} : read_certificate-read-count-requires-goal {𝓁}
+read_certificate-read-count-requires generics ghosts known = record {
+  not_empty = omega only known.ranges-blocks.block-length;
+  allowed = always_may ghosts.paths generics.File-ghosts.allows known.requires.claim known.blocks.file.session _
+    λ _ _ is. reads _ _ _ is;
+}
+
+pub read_certificate-blocks-preserved {𝓁} : read_certificate-blocks-preserved-goal {𝓁}
+read_certificate-blocks-preserved generics ghosts known =
+  let (call, is, made, starts, answer) = known.read-count.ensures.reads in
+  let count = known.in-Ok.field-0 in
+  let gave : call.result ≡ pos count = was_ok (λ n. n) call.result answer known.in-Ok.is in
+  let is_count : count_of call ≡ count = λ i. count_of (record call { result = gave i }) in
+  let is_read : IsRead known.blocks.file.descriptor 65536 call =
+    subst (λ size. IsRead known.blocks.file.descriptor size call) known.ranges-blocks.block-length is in
+  let block : known.split_at-bytes.result.0.now ≡ bytes_read call =
+    known.split_at-bytes.ensures.front ∙ ap (λ n. take n known.borrow-read.new) (sym is_count) ∙ starts in
+  let (bytes, has_read, same_id, same_run, holds, means) = known.blocks.invariant in
+  let grown = read_on _ _ call 65535 count has_read is_read gave in
+  let whole : known.args.digest ≡ true → Holds known.in_ok-parts.field-0 (bytes ++ bytes_read call) =
+    λ enabled. subst (λ part. Holds known.in_ok-parts.field-0 (bytes ++ part)) block
+      (known.hash_block-parts.ensures.value bytes _ holds known.in_ok-parts.is enabled) in
+  let still : known.borrow-push.new.bad ≡ None → Dimacs known.args.formula.now known.borrow-push.new.checker.formula =
+    λ ok. subst (Dimacs known.args.formula.now) (sym known.push.ensures.formula) (means (known.push.ensures.bad ok)) in
+  subst (λ (file : OpenFile). (read : List ℕ) × HasRead ghosts.path file.descriptor file.session.calls read
+      × (file.session.id ≡ known.args.file.old.session.id) × (file.session.run ≡ known.args.file.old.session.run)
+      × (known.args.digest ≡ true → Holds known.in_ok-parts.field-0 read)
+      × (known.borrow-push.new.bad ≡ None → Dimacs known.args.formula.now known.borrow-push.new.checker.formula)) made.is
+    (bytes ++ bytes_read call, grown, same_id, same_run, whole, still)
 
 pub say-matches!write-always {𝓁} : say-matches!write-always-goal {𝓁}
 say-matches!write-always known step own paths =

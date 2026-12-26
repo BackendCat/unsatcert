@@ -3,12 +3,15 @@ mod invariants ⦃this_target : ThisTarget⦄ where
 
 from Prim.Native.Nat use ℕ
 from Rattle.std.specs.Lemmas.Fs use ghost_for
-from Rattle.unsatcert_cli.crate.given use is_path-given, judge-given, judge_files-given, printable-given, read_to_end-given
+from Rattle.unsatcert_cli.crate.given use read_certificate-given, is_path-given, judge-given, judge_files-given, printable-given, read_to_end-given
 from Rattle.unsatcert_cli.specs use HasRead, IsPrintable, Judging
 from RattleLanguage.Options use all
 from native.Bool use ltb
 from native.List use length
 from std.Bool use true
+from Rattle.sha256.specs use Holds
+from Rattle.unsatcert.specs.Dimacs use Dimacs
+from RattleGenerated.Prelude use None
 from std.List use List
 from std.Path use ◌≡◌
 from Rattle.unsatcert_cli.crate.given use digest-append_hex-given
@@ -31,12 +34,22 @@ read_to_end _ ghosts = record {
     × (now.file.old.session.run ≡ now.args.file.old.session.run);
 }
 
+abbrev pub read_certificate {𝓁} : (file : _) (ghosts : _) → read_certificate-given {𝓁, _} file ghosts
+read_certificate _ ghosts = record {
+  blocks = λ now.
+    (bytes : List ℕ) × HasRead ghosts.path now.file.old.descriptor now.file.old.session.calls bytes
+    × (now.file.old.session.id ≡ now.args.file.old.session.id)
+    × (now.file.old.session.run ≡ now.args.file.old.session.run)
+    × (now.args.digest ≡ true → Holds now.parts bytes)
+    × (now.proof.bad ≡ None → Dimacs now.args.formula.now now.proof.checker.formula);
+}
+
 abbrev pub judge {𝓁} : (ghosts : _) → judge-given {𝓁} ghosts
 judge ghosts = record {
   File-ghosts = record { allows = ghost_for (Judging ghosts.paths) };
   StdoutSession-ghosts = record { allows = ghost_for (Judging ghosts.paths) };
   read_to_end-formula_bytes-ghosts = λ _. record { paths = ghosts.paths; path = ghosts.paths.formula };
-  read_to_end-certificate_bytes-ghosts = λ _. record { paths = ghosts.paths; path = ghosts.paths.certificate };
+  read_certificate-checked-ghosts = λ _. record { paths = ghosts.paths; path = ghosts.paths.certificate };
 }
 
 abbrev pub judge_files {𝓁} : judge_files-given {𝓁}
