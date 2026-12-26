@@ -48,14 +48,23 @@ says so: `result ≡ true → Entails premises [ conclusion ]`.
 The proved build of `checker/`, `example/` and `cli/` passes with no axiom, no `unproved` module and no `partial`
 function in the library; `checker/` and `example/` are `#![total]`.
 
-`main` in `cli/` has two clauses over the log of its system calls, and `cli/specs/Lib.antt` defines their words. `Judging` lists
-the calls that it may make: open the file that the first argument names, open the one that the second names, read, close, and
-write to standard output either `s VERIFIED` or `s NOT VERIFIED: ` with a reason, each as one whole line. A reason is printable
-ASCII, so nothing in it can begin a line of its own. What is no verdict is one printable line too, and begins with
-`unsatcert_cli`, on standard error or, for `--version` and `--help`, standard output. `s VERIFIED` is allowed only if
-`IsRefuted` holds: the formula's file was opened and read without a failure until a read gave no byte, which is the end of the
-file, and the bytes that the reads gave are an `UnsatisfiableText`. If the program returns 0, then `IsRefuted` holds at the end
-too, and `IsSaid`: the whole line `s VERIFIED` was written. Or the only argument was one of those two, `IsQuestion`.
+`main` in `cli/` has two clauses over its system call log. Read their definitions in
+[cli/specs/Lib.antt](../cli/specs/Lib.antt). After the program name, two paths select a plain answer.
+With an extra leading argument `paths_in` selects a digest answer for the last two paths. The parser
+takes only `--digest` in that position. Rejection of other spellings is tested.
+
+1. `Judging` constrains every call, even an attempted write that fails. `IsNext.says_verified` requires
+   `IsRefuted paths bytes earlier`. There must exist two byte strings F and C such that
+   `Inputs paths F C earlier`, `UnsatisfiableText F` and `bytes = answer paths.digest F C verified`.
+   Sessions 1 and 2 opened the two paths and returned F and C, respectively, through EOF.
+   After successful reads a read with room for at least one byte must have returned zero.
+   In digest mode `answer` prepends two comments to `s VERIFIED` and its LF. They contain, in order,
+   `hex (sha256 F)` and `hex (sha256 C)`. Thus the formula hash is over the very bytes that
+   describe an unsatisfiable formula. `IsRefusal` ties the hashes to the reads for
+   `s NOT VERIFIED: ` and a printable reason. Other messages start with `unsatcert_cli` on either stream.
+2. If `main` returns 0, either the sole argument was `--version` or `--help` (`IsQuestion`), or
+   `IsSaid` holds. This includes `IsRefuted` and a write to descriptor 1 in session 3 whose count
+   equals the length of that very answer, including the comments when requested and the final LF.
 
 The claim is `Kept (Judging paths)`, and `Kept` is Rattle's: the calls of one session are on one file, from its `openat` to its
 `close`. `Judging` alone does not say that.
@@ -65,7 +74,10 @@ The claim is `Kept (Judging paths)`, and `Kept` is Rattle's: the calls of one se
 The theorem holds if these are right: `checker/specs/Dimacs.antt`, `checker/specs/Lib.antt` and the clauses above; the AnTT
 checker with its native extension `nat`; Rattle's front end (the translation of source to its intermediate form is not
 verified), its logic and library contracts; the compiler executable, which is not itself verified; the model of x86
-and Linux; Bazel and its rules. For the command-line program also `cli/specs/Lib.antt`. Upstream calls Rattle a
+and Linux; Bazel and its rules. For the command also `cli/specs/Lib.antt` and the
+[passhash SHA-256 definition](https://github.com/BackendCat/passhash/blob/b2ea0442c9769d2a63950806354c7e241262e7b1/hashing/sha256/specs/Lib.antt).
+Its implementation is proved against that definition. FIPS 180-4 specifies messages shorter than 2^64 bits.
+Upstream calls Rattle a
 research preview and says that it is not security audited. Its `rattle/docs/THREAT_MODEL.md` says of the front end: "The
 front end's correctness is best effort, and it silently miscompiles some programs, for example by picking a different
 method than you would expect. These programs can still be verified, since the proof describes the MIR that the front end
@@ -100,18 +112,21 @@ The tests that close or fill the output are about how the program behaves then. 
   refuses what it does not know instead of skipping it: only a line whose first word begins with `c` is a comment, and a form
   feed is not a blank. CaDiCaL also reads a comment behind a clause, a form feed in the header and a header on several lines.
   Counts above 2147483647 are refused too.
-- The file. If the solver solved another formula than the one you check, the verdict is about yours.
+- File identity outside the check. An in-place change could mix two versions in one read sequence.
+  A path can be replaced after opening. Neither the solver's input nor the producer's intent follows from
+  a digest. Matching an independently trusted hash relies on the security of SHA-256. A successful write
+  does not guarantee durable storage or delivery through another program.
 - Completeness. A rejection means that this certificate was not accepted. It does not mean that the formula is satisfiable. A
   checker that rejects everything meets every clause above. That valid certificates are accepted is tested, not proved (see
   below).
-- What comes after the empty clause. The verdict comes as soon as the empty clause is derived. The rest of the certificate is
-  not looked at, and neither is any of it if the formula itself has an empty clause. The program says that on standard error; to
-  find out, it reads an accepted formula a second time, with an empty certificate.
+- What comes after the empty clause. Replay can stop there, or skip every step for an initial empty clause.
+  The command checks for that case by parsing the accepted formula again in memory with an empty certificate.
+  It tries to warn on standard error. In digest mode even an unused certificate is hashed in full.
 - Deletion. Deleting any clause at any time keeps the theorem. Whether a deletion made sense is not checked.
 - Resources. The checker takes 16 bytes for each variable number up to the largest one so far, used or not, and one slot of 24
   bytes for each id up to the largest. Each step of a certificate can skip 2^24 variables (256 MB) or ids (384 MB). So a small
   file can use up memory: 43 bytes that name variable 100000000 take 1.5 GB. The largest variable that the program reads,
-  2147483647, would take 32 GiB. The program also holds both files. Running out of memory or stack is an abort and not a
+  2147483647, would take 32 GiB. It buffers both files before parsing even a bad header. Bound both downloads before checking them. Running out of memory or stack is an abort and not a
   verdict. The program reserves 256 MB of addresses when it starts, so below `ulimit -v 270000` it crashes at once. Time can
   grow with the square of a file's size, for example when long clauses are hinted again and again: a formula and a certificate
   of 440 KB together, made for that, took 3 s.
@@ -140,6 +155,7 @@ Then:
     bazel build //checker:unsatcert //example:example //cli:unsatcert_cli   # the proofs; the first build also checks Rattle's library
     bazel test //checker:unsatcert_test //example:example_test              # 51 #[test] functions, themselves proved safe
     bazel-bin/cli/unsatcert_cli formula.cnf certificate.lrat
+    bazel-bin/cli/unsatcert_cli --digest formula.cnf certificate.lrat
 
 On our machine the library proofs took 206 s the first time and the three crates 2 to 4 s each after that.
 
@@ -151,15 +167,22 @@ downloads ours from [rattle-prebuilt](https://github.com/BackendCat/rattle-prebu
 without proofs gives the same bytes in two folders, and a repeated one with proofs too. `tools/release.sh` packs the same
 program into the same archive.
 
-The program prints `s VERIFIED` and exits 0, or `s NOT VERIFIED: reason` and exits 1. It exits 2, with a message on standard
-error and no verdict, if it cannot read a file, if the formula is not DIMACS text, or if it cannot write the verdict.
+The [README](../README.md#identify-the-inputs) gives the exact output format. A short write can leave
+any prefix. Take only a full match and status 0 in a release script. Use separate log files and no fallback
+checker. Test upgrades on a known satisfiable formula too.
+
+The program prints `s VERIFIED` and exits 0, or `s NOT VERIFIED: reason` and exits 1. It exits 2 and tries to report an error if it cannot read a file, if the formula is not DIMACS text, or if it cannot write the verdict.
 It reads DIMACS text, and LRAT as text or binary. The `p cnf V C` line must agree with the body: C clauses, no variable above V.
-Neither count may be above 2147483647, the limit of solvers for a variable. The `%` line that ends SATLIB's files is refused, as
-CaDiCaL refuses it: remove it and what follows.
+Neither count may be above 2147483647, the limit of solvers for a variable. The `%` line at the end of SATLIB files is refused.
+Do any intended conversion before the producer records the hash. Check a suspect transfer at the source.
 
 CaDiCaL exits with 20 if the formula is unsatisfiable. We used CaDiCaL 3.1.1, commit `601d873c26b9061c6f35a5a39d59a18ed175010e`.
-It writes binary LRAT unless told `--no-binary`, and RAT steps with new variables only with `--factor=1`. Both forms and both
+With `--lrat` it writes binary LRAT unless told `--no-binary`, and RAT steps with new variables only with `--factor=1`. Both forms and both
 kinds of steps are accepted. Before 1.9.0 it wrote binary ids in another form, which is not read.
+
+CaDiCaL can also read options such as `c --no-elim` in comments before the header. Review those when
+recording solver settings. Status 20 alone does not guarantee a complete proof file. On a syntax error
+near the end, check for a short write as well as a wrong format.
 
 ## Running the checks
 
@@ -173,15 +196,18 @@ steps (`--allow-skips` makes that 0). For the whole of it:
     (cd UPSTREAM/rattle && bazel build --output_groups=code //library/{core,os,access,heap,global,alloc,std})
                                                                  # the library's interfaces, for a build without proofs
     tests/certificates/regenerate.sh [--large]                   # builds CaDiCaL and lrat-trim, makes the certificates
+    ln -s /path/to/passhash .cache/passhash                     # passhash v0.2.0 as pinned in MODULE.bazel
     tests/program/build.sh                                       # the program without proofs, into .cache/unsatcert_cli
 
     ANTT_CHECK="UPSTREAM/antt/target/release/antt check" UNSATCERT_WORKSPACE=DIR \
       UNSATCERT_PROGRAM=$PWD/.cache/unsatcert_cli tests/run.sh
 
-`UNSATCERT_PROGRAM` can also name the proved build's executable. `DIR` is a Bazel workspace whose `MODULE.bazel` depends on
+For the proved program skip the unproved build and its links and set `UNSATCERT_PROGRAM` to the proved executable. `DIR` is a Bazel workspace whose `MODULE.bazel` depends on
 this module (`bazel_dep(name = "unsatcert")` with a `local_path_override` to this folder, and the same for `rattle`), so that
-Rattle's library proofs are checked once and not for each planted bug. `BUILD_COMMAND` replaces `bazel` there. The scripts
-need `tsx`, git, make and a C and C++ compiler. `tests/check.sh` and `tests/mutants/` also run alone.
+Rattle's library proofs are checked once. Copy the `passhash` dependency and its `git_override` from `MODULE.bazel`
+into that root workspace too. See the [workflow](../.github/workflows/proved.yml).
+`BUILD_COMMAND` replaces `bazel` there. The scripts need `tsx`, git, make, GNU coreutils, `cmp`, `prlimit` and C and C++ compilers.
+`tests/check.sh` and `tests/mutants/` also run alone.
 
 - 51 `#[test]` functions in Rattle: accepting and rejecting certificates through `verify`, `replay`, `check` and `Checker`, one
   per rejection reason, the readers, and two for the example.
@@ -191,6 +217,9 @@ need `tsx`, git, make and a C and C++ compiler. `tests/check.sh` and `tests/muta
   nothing to encode.
 - What the program says and how it exits when it refuses a formula, cannot write, has too little memory, gets other arguments or
   is asked for its version, and six binary certificates that are broken byte by byte (`tests/program/`).
+- `tests/program/digest.test.mts` compares bytes with Node's SHA-256 at padding and read boundaries. It checks
+  ignored binary tails, a shortened but valid formula, refusals and short writes. `gate.test.mts` runs the ten
+  shell lines in the README with CaDiCaL and tests changes to the inputs, tools, output and statuses.
 - CaDiCaL's DRAT proof of each formula, turned into LRAT by `drat-trim -L`: the program has to accept it. drat-trim reads
   comments among the clauses in another way, so none of these formulas has any.
 - CaDiCaL's certificates and changed copies of them: a hint dropped, two swapped, a literal flipped, a RAT step moved to another
@@ -252,15 +281,32 @@ numbers with `fscanf`, so its distance says little about the checking.
 The files are from CaDiCaL 3.1.1. The checkers are at the commits named under "Running the checks", built as their makefiles
 say.
 
+### Cost of digest
+
+On 2026-12-26, one CPU of a Core Ultra 9 285H, Linux, proved builds. The three commands took turns
+in random order. Each cell gives median elapsed milliseconds including startup and median peak RSS in KiB
+over 21 runs after one warmup. These runs were separate from the comparison above.
+
+| Input | 0.2.1 | 0.3.0 | 0.3.0 with `--digest` |
+|---|---:|---:|---:|
+| random-250 seed 1, text LRAT, 22.0 MB | 99.97 / 29272 | 100.36 / 29276 | 143.98 / 29276 |
+| same, binary LRAT, 10.2 MB | 71.82 / 16224 | 71.98 / 16220 | 92.00 / 16220 |
+| 16 MiB comment before opposite units, ten-byte LRAT | 19.20 / 16836 | 18.90 / 16836 | 51.73 / 16836 |
+
+The default returns the existing verdict buffer without hashing or allocating a second answer.
+The static executable grew from 170696 to 175048 bytes. Digest mode scans the two buffers in memory
+and adds 156 output bytes. Neither mode reopens either path.
+
 ## Planted bugs
 
-`tests/mutants/patches/` has 31 small changes to the code, each of which makes the code wrong: a `scan` that calls a clause unit
+`tests/mutants/patches/` has 36 small changes to the code, each of which makes the code wrong: a `scan` that calls a clause unit
 when two literals are open, a `follows` that says `Ok` when the hints run out, a RAT scan that skips the first clause, an
 `add_rat` that still promises entailment, a DIMACS reader that swaps the sign, lets a comment swallow the lines behind it,
 ignores the clause count or lets a stray carriage return through, a binary number that shifts too far, a `main` that exits with
 0 on a refusal, stops at a short read, prints a verdict behind the reason of a refusal or says 0 after a short write, and
-eighteen more. The proved build must fail on each, and it does: 16 stop at an open goal, and 15 because the proof written by
-hand no longer fits. The second kind is weaker evidence, since a harmless edit can also break a proof. `tests/mutants/lemmas.sh`
+others. The five digest changes hash the wrong file, take only the first 65536 bytes, omit the last 64 bytes,
+ignore the flag or put the verdict first. Each build must stop at an open goal or a written proof that no longer
+fits. The latter is weaker evidence, since a harmless edit can also break a proof. `tests/mutants/lemmas.sh`
 does the same to six definitions of the specification.
 
     UNSATCERT_WORKSPACE=DIR tests/mutants/proved.sh      # DIR as above

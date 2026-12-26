@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.3.0 - unreleased
+
+- `unsatcert_cli --digest FORMULA.cnf CERTIFICATE.lrat` writes two SAT comments before the usual verdict.
+  Each gives the SHA-256 of one complete input, formula first. A single write covers all three lines.
+  A short write gives status 2. The two-file command skips hashing. Use `./--digest` for a formula named `--digest`.
+- The command proof now ties both digests to the reads and the verified formula to the same bytes.
+  Status 0 with files requires the complete answer. The library API is unchanged.
+- The build pins passhash 0.2.0 for SHA-256. A consuming Bazel workspace needs its override too.
+- The README release gate checks the producer's formula hash, solver status, certificate hash,
+  checker status and full output. Tests exercise that script and five new planted bugs.
+
 ## 0.2.1 - 2026-12-25
 
 - The archive of the program is made on GitHub, by a build with all proofs, and tested there. `gh attestation verify` shows that.
