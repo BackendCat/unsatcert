@@ -90,7 +90,7 @@ test("says that any certificate would do for a formula with an empty clause", ()
   }
 });
 
-const usage = "usage: unsatcert_cli FORMULA.cnf CERTIFICATE.lrat";
+const usage = "usage: unsatcert_cli [--digest] FORMULA.cnf CERTIFICATE.lrat";
 for (const [name, line] of [["none", '"$0"'], ["one", '"$0" "$1"'], ["three", '"$0" "$1" "$2" "$2"'], ["a question and two files", '"$0" --version "$1" "$2"']]) {
   test(`tells the usage for the wrong arguments: ${name}`, () => {
     const run = shell(line);

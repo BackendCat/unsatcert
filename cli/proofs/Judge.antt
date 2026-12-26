@@ -11,7 +11,7 @@ from Rattle.std.specs.System.Fs.Clauses use
   Added, IsOpen, IsStart, IsWrite, MayDo, MayStart, OpenFile, Opened, Progress, after, file_for, if_ok, next, progress
 use Rattle.unsatcert_cli.crate.needs as needs
 from Rattle.unsatcert_cli.specs use
-  Finished, HasRead, IsNext, IsPrintable, Judging, Paths, WasRefuted, WasSaid, closes, not_verified, opened, opens_certificate,
+  Finished, HasRead, IsNext, IsPrintable, Judging, Paths, Inputs, IsRefuted, ReadFile, WasSaid, answer, closes, not_verified, opened, opens_certificate,
   opens_formula, says_not_verified, says_verified, starts, verified
 from Rattle.unsatcert.specs.Dimacs use UnsatisfiableText
 from RattleDenotation.Platform use Exchange
@@ -46,25 +46,6 @@ at_its_beginning path error dir it file is =
 named_so : {result : Result OpenFile ℕ} {path name : List ℕ} (dir : Progress) → path ≡ name
   → Opened errno (next dir) (IsOpen (path ++ [ 0 ])) result → Opened errno (next dir) (IsOpen (name ++ [ 0 ])) result
 named_so {result} dir = subst (λ path. Opened errno (next dir) (IsOpen (path ++ [ 0 ])) result)
-
--- What was written stays written.
-was_said : (output after_it : Session) (call : Exchange) (line : List ℕ) (run : Run) → output.id ≡ 3 → output.run ≡ run
-  → IsWrite 1 line call → Added output call after_it → line ≡ verified → call.result ≡ pos (length line) → WasSaid run
-was_said output after_it call line run is_output one_run is (_, made) says whole now is_now =
-  let (later, are_all) = made now (subst (λ run. MayBe run now) (sym one_run) is_now) in
-  (output.calls, later, call, subst (λ line. IsWrite 1 line call) says is, whole ∙ ap (λ line. pos (length line)) says,
-   are_all ∙ ap (λ id. history id now) is_output)
-
--- What was read of the formula's file stays read, so the refusal of its formula holds at any later time.
-was_refuted : (paths : Paths) {E : Type 0} {result : Result OpenFile E} (error : ℕ → E) (dir : Progress)
-  (it : Opened error (next dir) (IsOpen (paths.formula ++ [ 0 ])) result) (file : OpenFile) (read : Session) (text : List ℕ)
-  → result ≡ Ok file → dir.opened ≡ 0 → Finished paths.formula text file.session read → UnsatisfiableText text
-  → WasRefuted paths dir.run
-was_refuted paths error dir it file read text is is_first (whole, made, same_id, same_run) holds now is_now =
-  let from = same_after (next dir) it.0 (did_open error dir _ it is) in
-  let (later, are_all) = made now (subst (λ run. MayBe run now) (sym (same_run ∙ from.0)) is_now) in
-  let is_formula : read.id ≡ 1 = same_id ∙ from.1 ∙ ap suc is_first in
-  (text, read.calls, later, whole, are_all ∙ (λ i. history (is_formula i) now), holds)
 
 mod _ {𝓁} (paths : Paths) where
   begins : MayStart (ghost_for {𝓁} (Judging paths))
@@ -163,6 +144,63 @@ pub judge-stdout_session-output-always {𝓁} : ⦃hidden : ffi-os_string-OsStri
 judge-stdout_session-output-always ghosts _ =
   within_claim (ghost_for (Judging ghosts.paths)) (Judging ghosts.paths) (means_it (Judging ghosts.paths))
 
+-- A completed read stays in its session even after the file is closed.
+was_read : (id : ℕ) (path : List ℕ) {result : Result OpenFile ℕ} (dir : Progress)
+  (it : Opened errno (next dir) (IsOpen (path ++ [ 0 ])) result) (file : OpenFile) (read : Session) (bytes : List ℕ)
+  → result ≡ Ok file → suc dir.opened ≡ id → Finished path bytes file.session read
+  → (now : Log) → MayBe dir.run now → ReadFile id path bytes now
+was_read id path dir it file read bytes is number (whole, made, same_id, same_run) now is_now =
+  let from = same_after (next dir) it.0 (did_open errno dir _ it is) in
+  let (later, are_all) = made now (subst (λ run. MayBe run now) (sym (same_run ∙ from.0)) is_now) in
+  let own : read.id ≡ id = same_id ∙ from.1 ∙ number in
+  (read.calls, later, whole, are_all ∙ (λ i. history (own i) now))
+
+pub judge-prove {𝓁} : ⦃hidden : ffi-os_string-OsString-read-Hidden {𝓁}⦄ → needs.judge-prove-goal {𝓁}
+judge-prove ghosts known now is_now =
+  let to = same_after (next (progress known.this-call.ends known.open-certificate.io)) a_start known.stdout_session-output.ensures.io.0.0 in
+  let in_run = subst (λ run. MayBe run now) to.0 is_now in
+  let paths = ghosts.paths in
+  let formula = known.in-Some.field-0 in
+  let certificate = known.in-Some-read_to_end.field-0 in
+  let first = progress known.this-call.ends known.io.old in
+  let second = progress known.this-call.ends known.open-formula.io in
+  let is_second = ap suc (one_more known.io.old known.open-formula.io known.open-formula.ensures.io.0.0 0
+      known.open-formula.ensures.io.1 known.requires.io) in
+  let inputs : Inputs paths formula certificate now =
+    (was_read 1 paths.formula first
+       (named_so first known.requires.plain.are_named.0 known.open-formula.ensures.io.0)
+       known.in-Ok.field-0 known.borrow-read_to_end.new.session formula known.in-Ok.is (ap suc known.requires.io)
+       (known.read_to_end-formula_bytes.ensures.value _ known.in-Some.is) now in_run,
+     was_read 2 paths.certificate second
+       (named_so second known.requires.plain.are_named.1 known.open-certificate.ensures.io.0)
+       known.in-Ok-open.field-0 known.borrow-read_to_end-2.new.session certificate known.in-Ok-open.is is_second
+       (known.read_to_end-certificate_bytes.ensures.value _ known.in-Some-read_to_end.is) now in_run) in
+  let same_formula : known.deref-3.result.now ≡ formula = grind only (with_lists, known.deref-3.ensures.value) in
+  let same_certificate : known.deref-4.result.now ≡ certificate = grind only (with_lists, known.deref-4.ensures.value) in
+  let wrap = answer paths.digest formula certificate in
+  let formatted : known.answer-line.result ≡ wrap known.match-verify.value-field-0 =
+    known.answer-line.ensures.value ∙ (λ i. answer (known.requires.plain.are_named.2 i)
+        (same_formula i) (same_certificate i) known.match-verify.value-field-0) in
+  elim known.match-verify.branch [
+      inl way ↦
+        let judged : known.deref.result.now ≡ formula = grind only (with_lists, known.deref.ensures.value) in
+        let holds = subst UnsatisfiableText judged (known.verify.ensures.value way.in-Ok-verify.is) in
+        let says : known.match-verify.value-field-0 ≡ verified =
+          way.value-field-0-is ∙ equal_clones _ _ way.to_vec.ensures.value in
+        inl (way.value-field-1-is, (formula, certificate, inputs, holds, formatted ∙ ap wrap says))
+    | inr way ↦
+        let starts_so : way.to_vec-line.result ≡ not_verified = equal_clones _ _ way.to_vec-line.ensures.value in
+        let reason = way.deref-in_default.result.now in
+        let grown : way.borrow-extend_from_slice.new ≡ way.to_vec-line.result ++ reason =
+          grind only (with_lists, way.extend_from_slice.ensures.value) in
+        let says : known.match-verify.value-field-0 ≡ not_verified ++ reason ++ [ 10 ] =
+          way.value-field-0-is ∙ way.push.ensures.value ∙ ap (λ line. line ++ [ 10 ]) grown
+          ∙ ap (λ line. (line ++ reason) ++ [ 10 ]) starts_so in
+        let is_reason : way.printable.result ≡ reason = grind only (with_lists, way.deref-in_default.ensures.value) in
+        inr (way.value-field-1-is, (formula, certificate, reason, inputs,
+          subst IsPrintable is_reason way.printable.ensures.value, formatted ∙ ap wrap says))
+    ]
+
 pub judge-write-requires-clause-allowed {𝓁} : ⦃hidden : ffi-os_string-OsString-read-Hidden {𝓁}⦄
   → needs.judge-write-requires-clause-allowed-goal {𝓁}
 judge-write-requires-clause-allowed ghosts known =
@@ -170,64 +208,42 @@ judge-write-requires-clause-allowed ghosts known =
       known.open-certificate.ensures.io.0.0 known.open-formula.ensures.io.1 known.open-certificate.ensures.io.1 known.requires.io in
   let last = next (progress known.this-call.ends known.open-certificate.io) in
   let to = same_after last a_start known.stdout_session-output.ensures.io.0.0 in
-  let is_line : known.deref-3.result.now ≡ known.match-verify.value-field-0 = grind (with_lists, known.deref-3.ensures.value) in
-  may_say ghosts.paths known.this-call.ends known.stdout_session-output.result known.deref-3.result.now (to.1 ∙ third) to.0
-    (elim known.match-verify.branch [
-        inl way ↦ λ now call is_now it.
-          let is_text : known.deref.result.now ≡ known.in-Some.field-0 = grind (with_lists, known.deref.ensures.value) in
-          let says : known.deref-3.result.now ≡ verified =
-            is_line ∙ way.value-field-0-is ∙ equal_clones _ _ way.to_vec.ensures.value in
-          says_verified
-            (was_refuted ghosts.paths errno (progress known.this-call.ends known.io.old)
-              (named_so (progress known.this-call.ends known.io.old) known.requires.plain.are_named.0 known.open-formula.ensures.io.0)
-              known.in-Ok.field-0 known.borrow-read_to_end.new.session known.in-Some.field-0 known.in-Ok.is known.requires.io
-              (known.read_to_end-formula_bytes.ensures.value _ known.in-Some.is)
-              (subst UnsatisfiableText is_text (known.verify.ensures.value way.in-Ok-verify.is)) now is_now)
-            (subst (λ line. IsWrite 1 line call) says it)
-      | inr way ↦ λ now call _ it.
-          let starts_so : way.to_vec-line.result ≡ not_verified = equal_clones _ _ way.to_vec-line.ensures.value in
-          let reason = way.deref-in_default.result.now in
-          let grown : way.borrow-extend_from_slice.new ≡ way.to_vec-line.result ++ reason =
-            grind only (with_lists, way.extend_from_slice.ensures.value) in
-          let says : known.deref-3.result.now ≡ not_verified ++ reason ++ [ 10 ] =
-            is_line ∙ way.value-field-0-is ∙ way.push.ensures.value ∙ ap (λ line. line ++ [ 10 ]) grown
-            ∙ ap (λ line. (line ++ reason) ++ [ 10 ]) starts_so in
-          let is_reason : way.printable.result ≡ reason = grind only (with_lists, way.deref-in_default.ensures.value) in
-          says_not_verified reason (subst IsPrintable is_reason way.printable.ensures.value)
-            (subst (λ line. IsWrite 1 line call) says it)
-      ])
+  let output = known.stdout_session-output.result in
+  let is_line : known.deref-5.result.now ≡ known.answer-line.result = grind only (with_lists, known.deref-5.ensures.value) in
+  may_say ghosts.paths output.run output known.deref-5.result.now (to.1 ∙ third) refl
+    λ now call is_now it.
+      let write = subst (λ bytes. IsWrite 1 bytes call) is_line it in
+      elim (known.prove now is_now) [
+          inl accepted ↦ says_verified _ accepted.1 write
+        | inr refused ↦ says_not_verified _ refused.1 write ]
 
 pub judge-returns {𝓁} : ⦃hidden : ffi-os_string-OsString-read-Hidden {𝓁}⦄ → needs.judge-returns-goal {𝓁}
 judge-returns ghosts known =
   let third = is_third known.io.old known.open-formula.io known.open-certificate.io known.open-formula.ensures.io.0.0
       known.open-certificate.ensures.io.0.0 known.open-formula.ensures.io.1 known.open-certificate.ensures.io.1 known.requires.io in
   let to = same_after (next (progress known.this-call.ends known.open-certificate.io)) a_start known.stdout_session-output.ensures.io.0.0 in
+  let output = known.stdout_session-output.result in
   record {
     plain = tt;
-    io = λ is.
+    io = λ is now is_now.
+      let in_run = subst (λ run. MayBe run now) (sym to.0) is_now in
       elim known.after-match-write.branch [
           inr way ↦ absurd (cc only (is, way.value-is))
         | inl said ↦
             let is_zero : known.match-verify.value-field-1 ≡ 0 = cc only (is, said.value-is) in
-            let is_line : known.deref-3.result.now ≡ known.match-verify.value-field-0 = grind (with_lists, known.deref-3.ensures.value) in
-            let is_all : said.in-Ok-write.field-0 ≡ length known.deref-3.result.now =
-              said.if-write-len.is ∙ said.len.ensures.value ∙ ap (λ line. length line) (sym is_line) in
-            let wrote : known.write.ensures.value.0.result ≡ pos (length known.deref-3.result.now) =
-              was_ok (λ n. n) known.write.ensures.value.0.result known.write.ensures.value.3 said.in-Ok-write.is ∙ ap pos is_all in
-            elim known.match-verify.branch [
-                inr way ↦ absurd (omega only (is_zero, way.value-field-1-is))
-              | inl way ↦
-                  let is_text : known.deref.result.now ≡ known.in-Some.field-0 = grind (with_lists, known.deref.ensures.value) in
-                  (was_refuted ghosts.paths errno (progress known.this-call.ends known.io.old)
-                    (named_so (progress known.this-call.ends known.io.old) known.requires.plain.are_named.0
-                      known.open-formula.ensures.io.0)
-                    known.in-Ok.field-0 known.borrow-read_to_end.new.session known.in-Some.field-0 known.in-Ok.is
-                    known.requires.io
-                    (known.read_to_end-formula_bytes.ensures.value _ known.in-Some.is)
-                    (subst UnsatisfiableText is_text (known.verify.ensures.value way.in-Ok-verify.is)),
-                   was_said known.stdout_session-output.result known.borrow-write.new known.write.ensures.value.0
-                     known.deref-3.result.now known.this-call.ends (to.1 ∙ third) to.0 known.write.ensures.value.1
-                     known.write.ensures.value.2 (is_line ∙ way.value-field-0-is ∙ equal_clones _ _ way.to_vec.ensures.value) wrote)
+            let is_line : known.deref-5.result.now ≡ known.answer-line.result =
+              grind only (with_lists, known.deref-5.ensures.value) in
+            let is_all : said.in-Ok-write.field-0 ≡ length known.answer-line.result =
+              said.if-write-len.is ∙ said.len.ensures.value in
+            let (call, write, added, status) = known.write.ensures.value in
+            let wrote = was_ok (λ n. n) call.result status said.in-Ok-write.is ∙ ap pos is_all in
+            let (later, are_all) = added.1 now in_run in
+            elim (known.prove now in_run) [
+                inr refused ↦ absurd (omega only (is_zero, refused.0))
+              | inl accepted ↦
+                  (known.answer-line.result, accepted.1, output.calls, later, call,
+                   subst (λ bytes. IsWrite 1 bytes call) is_line write, wrote,
+                   are_all ∙ ap (λ id. history id now) (to.1 ∙ third))
               ]
         ];
   }

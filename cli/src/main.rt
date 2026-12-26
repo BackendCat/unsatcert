@@ -1,4 +1,4 @@
-//! Usage: unsatcert_cli FORMULA.cnf CERTIFICATE.lrat. Prints "s VERIFIED" and exits 0, or says why not and exits 1.
+//! Usage: unsatcert_cli [--digest] FORMULA.cnf CERTIFICATE.lrat. Prints "s VERIFIED" and exits 0, or says why not and exits 1.
 //! Exits 2 without a verdict if it cannot read its input or write its answer. `--version` and `--help` exit 0.
 //! The library's `verify` decides. That "s VERIFIED" is written only about the bytes of the first file is proved too.
 
@@ -24,15 +24,15 @@ fn main() -> u8
     always io { Kept (specs.Judging (specs.paths_in this-call.inputs.arguments)) io.log }
     ensures io {
         result ≡ 0 → specs.IsQuestion this-call.inputs.arguments
-        ⊎ (specs.IsRefuted (specs.paths_in this-call.inputs.arguments) io.log × specs.IsSaid io.log)
+        ⊎ specs.IsSaid (specs.paths_in this-call.inputs.arguments) io.log
     }
 {
     if let Some(answer) = about_itself(&mut env::args()) {
         return if say(STANDARD_OUTPUT, answer) { 0 } else { NO_VERDICT };
     }
     let judged = match two_paths(&mut env::args()) {
-        Some((formula, certificate)) => judge_files(formula, certificate),
-        None => Err(String::from("usage: unsatcert_cli FORMULA.cnf CERTIFICATE.lrat")),
+        Some((formula, certificate, digest)) => judge_files(formula, certificate, digest),
+        None => Err(String::from("usage: unsatcert_cli [--digest] FORMULA.cnf CERTIFICATE.lrat")),
     };
     match judged {
         Ok(status) => status,
@@ -54,29 +54,39 @@ fn about_itself(arguments: &mut Args) -> Option<&'static str>
         return None;
     }
     if question == b"--version" {
-        return Some(" 0.2.1");
+        return Some(" 0.3.0");
     }
     if question == b"--help" {
-        return Some(" 0.2.1, usage: unsatcert_cli FORMULA.cnf CERTIFICATE.lrat");
+        return Some(" 0.3.0, usage: unsatcert_cli [--digest] FORMULA.cnf CERTIFICATE.lrat");
     }
     None
 }
 
-/// `None` unless exactly two are given behind the program's name.
-fn two_paths(arguments: &mut Args) -> Option<(OsString, OsString)>
+/// A leading `--digest` takes two further arguments. Use `./--digest` for a file of that name.
+fn two_paths(arguments: &mut Args) -> Option<(OsString, OsString, bool)>
     ensures {
-        (formula certificate : List ℕ) → result ≡ Some (formula, certificate)
-        → (specs.paths_in arguments.old ≡ record { formula = formula; certificate = certificate })
+        (formula certificate : List ℕ) (digest : Bool) → result ≡ Some (formula, certificate, digest)
+        → (specs.paths_in arguments.old ≡ record { formula = formula; certificate = certificate; digest = digest })
           × specs.IsPath formula × specs.IsPath certificate
     }
 {
     let _program = arguments.next_bytes()?;
-    let formula = next_path(arguments)?;
+    let first = arguments.next_bytes()?;
+    let digest = first == b"--digest";
+    let formula = if digest {
+        next_path(arguments)?
+    } else {
+        if !is_path(first) {
+            return None;
+        }
+        OsString::from_vec(first.to_vec())
+    };
+
     let certificate = next_path(arguments)?;
     if arguments.next_bytes().is_some() {
         return None;
     }
-    Some((formula, certificate))
+    Some((formula, certificate, digest))
 }
 
 /// `None` if there is none left, or if Linux would not take it as a path.
@@ -102,26 +112,25 @@ fn is_path(text: &[u8]) -> bool
 }
 
 /// The exit status of a verdict, or why there is none.
-fn judge_files(formula: OsString, certificate: OsString) -> Result<u8, String>
+fn judge_files(formula: OsString, certificate: OsString, digest: bool) -> Result<u8, String>
     requires plain { specs.IsPath formula × specs.IsPath certificate }
     requires io { length io.old ≡ 0 }
-    always io { Kept (specs.Judging (record { formula = formula; certificate = certificate })) io.log }
+    always io { Kept (specs.Judging (record { formula = formula; certificate = certificate; digest = digest })) io.log }
     ensures io {
-        result ≡ Ok 0 → specs.WasRefuted (record { formula = formula; certificate = certificate }) this-call.ends
-        × specs.WasSaid this-call.ends
+        result ≡ Ok 0 → specs.WasSaid (record { formula = formula; certificate = certificate; digest = digest }) this-call.ends
     }
 {
-    judge(formula, certificate)
+    judge(formula, certificate, digest)
 }
 
 /// As `judge_files`, whose proof picks `paths`: in here the two names are moved into `open`.
-fn judge(formula: OsString, certificate: OsString) -> Result<u8, String>
+fn judge(formula: OsString, certificate: OsString, digest: bool) -> Result<u8, String>
     ghost paths: { specs.Paths }
-    requires are_named { (formula ≡ paths.formula) × (certificate ≡ paths.certificate) }
+    requires are_named { (formula ≡ paths.formula) × (certificate ≡ paths.certificate) × (digest ≡ paths.digest) }
     requires are_paths { specs.IsPath formula × specs.IsPath certificate }
     requires io { length io.old ≡ 0 }
     always io { Kept (specs.Judging paths) io.log }
-    ensures io { result ≡ Ok 0 → specs.WasRefuted paths this-call.ends × specs.WasSaid this-call.ends }
+    ensures io { result ≡ Ok 0 → specs.WasSaid paths this-call.ends }
 {
     let Ok(mut formula) = File::open(formula) else {
         return Err(String::from("cannot read the formula's file"));
@@ -149,6 +158,8 @@ fn judge(formula: OsString, certificate: OsString) -> Result<u8, String>
     if status == 0 && verify(&formula_bytes, b"").is_ok() {
         say(STANDARD_ERROR, ": note: the formula has an empty clause, so any certificate would do");
     }
+    let line = digest::answer(digest, &formula_bytes, &certificate_bytes, line);
+    prove! { specs.WasAnswer paths line status output.run };
     match output.write(&line) {
         Ok(count) if count == line.len() => Ok(status),
         _ => Err(String::from("cannot write the verdict")),

@@ -25,6 +25,9 @@ install -m 755 "$program" "$out/$name/unsatcert_cli"
 install -m 644 LICENSE "$out/$name/"
 {
   echo "The program is under the MIT license, in the file LICENSE beside this one."
+  echo "It includes passhash (https://github.com/BackendCat/passhash), under the same license."
+  echo "Its SHA-256 is ported from RustCrypto sha2 under the following license."
+  cat tools/sha2-MIT
   echo "It contains parts of Rattle's library, https://github.com/anthropics/rattle, under the licenses below."
   find $upstream/LICENSE $upstream/NOTICE $upstream/rattle/NOTICE $upstream/rattle/library -type f ! -name '*.rt' \
     \( -iname '*license*' -o -iname 'copying*' -o -iname 'copyright*' -o -iname 'notice*' \) -print0 | LC_ALL=C sort -z |

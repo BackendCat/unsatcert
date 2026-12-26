@@ -40,7 +40,7 @@ judge ghosts = record {
 }
 
 abbrev pub judge_files {𝓁} : judge_files-given {𝓁}
-judge_files = record { judge-ghosts = λ args. record { paths = record { formula = args.formula; certificate = args.certificate } } }
+judge_files = record { judge-ghosts = λ args. record { paths = record { formula = args.formula; certificate = args.certificate; digest = args.digest } } }
 
 abbrev pub digest-append_hex {𝓁} : digest-append_hex-given {𝓁, _}
 digest-append_hex = record {

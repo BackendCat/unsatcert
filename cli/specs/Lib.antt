@@ -1,7 +1,7 @@
--- What the program promises about its calls to the system. Read `IsNext`: the line "s VERIFIED" goes to standard output only
--- after the file that the first argument names was read from its beginning to its end, and the bytes that it gave are a
--- DIMACS file whose formula no assignment satisfies.
-from Prim.Native.Nat use suc, ℕ
+-- The system call log ties each verdict to two complete reads. A verified answer
+-- uses the same formula bytes for the DIMACS claim and the SHA-256 comment.
+from Prim.Native.Nat use suc, ℕ, ◌%◌, ◌+◌, ◌/◌
+from Rattle.sha256.specs use sha256
 pub from Rattle.std.specs.System.Files use Kept
 pub from Rattle.std.specs.System.Fs.Clauses use IsPath
 from Rattle.std.specs.System.Fs.Clauses use Ghost, IsClose, IsOpen, IsRead, IsStart, IsWrite
@@ -14,25 +14,23 @@ from RattleDescriptions.Io.Sessions use Log, history, no_calls, then_call
 from RattleGenerated.Prelude use None, Option, Some
 from RattleIntegers.Integer use pos
 from RattleLanguage.Options use all
-from native.Bool use leb
+from native.Bool use leb, ltb
 from native.List use length
-from std.Bool use true, ◌&&◌
+from std.Bool use Bool, cond, false, true, ◌&&◌
 from std.List use List, [], ◌++◌, ◌∷◌
 from std.Logic use ◌⊎◌
 from std.Path use ◌≡◌
-from Prim.Native.Nat use ◌%◌, ◌+◌, ◌/◌
-from Rattle.sha256.specs use sha256
-from native.Bool use ltb
-from std.Bool use Bool, cond, false
 
 pub record Paths : Type 0 where
   pub formula : List ℕ
   pub certificate : List ℕ
+  pub digest : Bool
 
 -- The first argument is the program's own name.
 abbrev pub paths_in : (arguments : List (List ℕ)) → Paths
-paths_in (_ ∷ formula ∷ certificate ∷ _) = record { formula = formula; certificate = certificate }
-paths_in _ = record { formula = []; certificate = [] }
+paths_in [ _, _, formula, certificate ] = record { formula = formula; certificate = certificate; digest = true }
+paths_in [ _, formula, certificate ] = record { formula = formula; certificate = certificate; digest = false }
+paths_in _ = record { formula = []; certificate = []; digest = false }
 
 -- These calls opened the file and read on, none of them failed, and these are the bytes that they gave.
 pub data HasRead (path : List ℕ) (descriptor : ℕ) : (calls : List Exchange) (bytes : List ℕ) → Type 0 where
@@ -68,17 +66,50 @@ own_name = [ 117, 110, 115, 97, 116, 99, 101, 114, 116, 95, 99, 108, 105 ]
 abbrev pub IsPrintable : List ℕ → Type 0
 IsPrintable text = all (λ byte. leb 32 byte && leb byte 126) text ≡ true
 
--- By now the program has read the whole of the formula's file, and no assignment satisfies what it says.
-abbrev pub IsRefuted : Paths → Log → Type 0
-IsRefuted paths now =
-  (text : List ℕ) × (calls later : List Exchange) × IsWholeFile paths.formula text calls × (calls ++ later ≡ history 1 now)
-  × UnsatisfiableText text
+abbrev pub digit : ℕ → ℕ
+digit n = cond (ltb n 10) (48 + n) (87 + n)
 
--- By now the whole line "s VERIFIED" has been written to standard output.
-abbrev pub IsSaid : Log → Type 0
-IsSaid now =
-  (before later : List Exchange) × (call : Exchange) × IsWrite 1 verified call × (call.result ≡ pos (length verified))
-  × ((before ++ [ call ]) ++ later ≡ history 3 now)
+abbrev pub hex : List ℕ → List ℕ
+hex [] = []
+hex (byte ∷ rest) = digit (byte / 16) ∷ digit (byte % 16) ∷ hex rest
+
+-- Fixed labels keep file names, including possible line feeds, out of the answer.
+abbrev pub comment : List ℕ → List ℕ → List ℕ
+comment bytes label = [ 99, 32 ] ++ hex (sha256 bytes) ++ label
+
+abbrev pub answer : Bool → List ℕ → List ℕ → List ℕ → List ℕ
+answer false _ _ line = line
+answer true formula certificate line =
+  comment formula [ 32, 32, 102, 111, 114, 109, 117, 108, 97, 10 ] ++
+  comment certificate [ 32, 32, 99, 101, 114, 116, 105, 102, 105, 99, 97, 116, 101, 10 ] ++ line
+
+abbrev pub ReadFile : ℕ → List ℕ → List ℕ → Log → Type 0
+ReadFile id path bytes now =
+  (calls later : List Exchange) × IsWholeFile path bytes calls × (calls ++ later ≡ history id now)
+
+abbrev pub Inputs : Paths → List ℕ → List ℕ → Log → Type 0
+Inputs paths formula certificate now =
+  ReadFile 1 paths.formula formula now × ReadFile 2 paths.certificate certificate now
+
+-- The existential witnesses are shared by the two reads, the formula claim and the write.
+abbrev pub IsRefuted : Paths → List ℕ → Log → Type 0
+IsRefuted paths bytes now =
+  (formula certificate : List ℕ) × Inputs paths formula certificate now × UnsatisfiableText formula
+  × (bytes ≡ answer paths.digest formula certificate verified)
+
+abbrev pub IsRefusal : Paths → List ℕ → Log → Type 0
+IsRefusal paths bytes now =
+  (formula certificate reason : List ℕ) × Inputs paths formula certificate now × IsPrintable reason
+  × (bytes ≡ answer paths.digest formula certificate (not_verified ++ reason ++ [ 10 ]))
+
+abbrev pub WasAnswer : Paths → List ℕ → ℕ → Run → Type 0
+WasAnswer paths bytes status run = (now : Log) → MayBe run now →
+  ((status ≡ 0) × IsRefuted paths bytes now) ⊎ ((status ≡ 1) × IsRefusal paths bytes now)
+
+abbrev pub IsSaid : Paths → Log → Type 0
+IsSaid paths now =
+  (bytes : List ℕ) × IsRefuted paths bytes now × (before later : List Exchange) × (call : Exchange)
+  × IsWrite 1 bytes call × (call.result ≡ pos (length bytes)) × ((before ++ [ call ]) ++ later ≡ history 3 now)
 
 -- Session 1 is the formula's file, 2 the certificate's, 3 standard output for the verdict, and 0 the rest.
 pub data IsNext (paths : Paths) (earlier : Log) (call : Exchange) : (session : ℕ) → Type 0 where
@@ -87,9 +118,8 @@ pub data IsNext (paths : Paths) (earlier : Log) (call : Exchange) : (session : �
   reads : (session descriptor size : ℕ) → IsRead descriptor size call → IsNext paths earlier call session
   closes : (session descriptor : ℕ) → IsClose descriptor call → IsNext paths earlier call session
   starts : IsStart call → IsNext paths earlier call 3
-  says_verified : IsRefuted paths earlier → IsWrite 1 verified call → IsNext paths earlier call 3
-  says_not_verified : (reason : List ℕ) → IsPrintable reason → IsWrite 1 (not_verified ++ reason ++ [ 10 ]) call
-    → IsNext paths earlier call 3
+  says_verified : (bytes : List ℕ) → IsRefuted paths bytes earlier → IsWrite 1 bytes call → IsNext paths earlier call 3
+  says_not_verified : (bytes : List ℕ) → IsRefusal paths bytes earlier → IsWrite 1 bytes call → IsNext paths earlier call 3
   -- What is no verdict goes to standard output or standard error as one line that begins with the program's name.
   says_else : (file : ℕ) (text : List ℕ) → (file ≡ 1) ⊎ (file ≡ 2) → IsPrintable text
     → IsWrite file (own_name ++ text ++ [ 10 ]) call → IsNext paths earlier call 0
@@ -101,11 +131,8 @@ Judging paths (then_call earlier session call) = Judging paths earlier × IsNext
 abbrev pub IsClaim {κ} : Paths → Ghost {κ} → Type κ
 IsClaim paths ghost = Means ghost (Judging paths)
 
-abbrev pub WasRefuted : Paths → Run → Type 0
-WasRefuted paths run = (now : Log) → MayBe run now → IsRefuted paths now
-
-abbrev pub WasSaid : Run → Type 0
-WasSaid run = (now : Log) → MayBe run now → IsSaid now
+abbrev pub WasSaid : Paths → Run → Type 0
+WasSaid paths run = (now : Log) → MayBe run now → IsSaid paths now
 
 -- "--version"
 abbrev pub version : List ℕ
@@ -127,20 +154,3 @@ TakesPath _ None _ = Unit {0}
 -- What a finished read leaves to rely on, whatever other calls come later.
 abbrev pub Finished : (path bytes : List ℕ) → (old new : Session) → Type 0
 Finished path bytes old new = IsWholeFile path bytes new.calls × HasMade new × (new.id ≡ old.id) × (new.run ≡ old.run)
-
-abbrev pub digit : ℕ → ℕ
-digit n = cond (ltb n 10) (48 + n) (87 + n)
-
-abbrev pub hex : List ℕ → List ℕ
-hex [] = []
-hex (byte ∷ rest) = digit (byte / 16) ∷ digit (byte % 16) ∷ hex rest
-
--- Fixed labels keep file names, including possible line feeds, out of the answer.
-abbrev pub comment : List ℕ → List ℕ → List ℕ
-comment bytes label = [ 99, 32 ] ++ hex (sha256 bytes) ++ label
-
-abbrev pub answer : Bool → List ℕ → List ℕ → List ℕ → List ℕ
-answer false _ _ line = line
-answer true formula certificate line =
-  comment formula [ 32, 32, 102, 111, 114, 109, 117, 108, 97, 10 ] ++
-  comment certificate [ 32, 32, 99, 101, 114, 116, 105, 102, 105, 99, 97, 116, 101, 10 ] ++ line
