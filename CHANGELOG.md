@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.3.1 - 2026-12-26
+
+The archive includes the README, its documents and a small formula with its LRAT certificate. Nothing in the program changed.
+
 ## 0.3.0 - 2026-12-26
 
 - `unsatcert_cli --digest FORMULA.cnf CERTIFICATE.lrat` writes two SAT comments before the usual verdict.
