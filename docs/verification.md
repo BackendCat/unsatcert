@@ -204,8 +204,7 @@ steps (`--allow-skips` makes that 0). For the whole of it:
 
 For the proved program skip the unproved build and its links and set `UNSATCERT_PROGRAM` to the proved executable. `DIR` is a Bazel workspace whose `MODULE.bazel` depends on
 this module (`bazel_dep(name = "unsatcert")` with a `local_path_override` to this folder, and the same for `rattle`), so that
-Rattle's library proofs are checked once. Copy the `passhash` dependency and its `git_override` from `MODULE.bazel`
-into that root workspace too. See the [workflow](../.github/workflows/proved.yml).
+Rattle's library proofs are checked once. See the [workflow](../.github/workflows/proved.yml).
 `BUILD_COMMAND` replaces `bazel` there. The scripts need `tsx`, git, make, GNU coreutils, `cmp`, `prlimit` and C and C++ compilers.
 `tests/check.sh` and `tests/mutants/` also run alone.
 

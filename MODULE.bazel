@@ -11,9 +11,10 @@ local_path_override(
     path = ".cache/rattle",
 )
 
-bazel_dep(name = "passhash")
-git_override(
-    module_name = "passhash",
+# For //cli alone. A bazel_dep would make everyone who uses the library name an override for passhash.
+git_repository = use_repo_rule("@bazel_tools//tools/build_defs/repo:git.bzl", "git_repository")
+git_repository(
+    name = "passhash",
     remote = "https://github.com/BackendCat/passhash.git",
     commit = "b2ea0442c9769d2a63950806354c7e241262e7b1",  # v0.2.0
 )

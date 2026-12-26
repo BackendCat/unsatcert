@@ -7,7 +7,7 @@
   A short write gives status 2. The two-file command skips hashing. Use `./--digest` for a formula named `--digest`.
 - The command proof now ties both digests to the reads and the verified formula to the same bytes.
   Status 0 with files requires the complete answer. The library API is unchanged.
-- The build pins passhash 0.2.0 for SHA-256. A consuming Bazel workspace needs its override too.
+- The command uses SHA-256 from passhash 0.2.0. Who depends on the library neither names nor downloads it.
 - The README release gate checks the producer's formula hash, solver status, certificate hash,
   checker status and full output. Tests exercise that script and five new planted bugs.
 

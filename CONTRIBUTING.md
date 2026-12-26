@@ -10,8 +10,8 @@
 
 [docs/verification.md](docs/verification.md#building-and-the-program) lists the tools: a Rattle compiler built at the pinned
 commit, Bazel through Bazelisk, gcc, and for the other checks `tsx`, git and make. Link your Rattle checkout as
-`.cache/rattle` and `.cache/upstream`, as that page says. The consuming workspace also needs the passhash
-override from `MODULE.bazel`. The optional unproved build uses a link to that checkout at `.cache/passhash`.
+`.cache/rattle` and `.cache/upstream`, as that page says. The optional unproved build needs a checkout of passhash at the commit
+in `MODULE.bazel`, linked as `.cache/passhash`.
 
 ## Checks
 

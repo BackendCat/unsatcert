@@ -45,18 +45,11 @@ step 0, clause 3: the hints end without a conflict
 
 For the command alone, take the [ready program](#command-line). For the library you need Rattle at commit `3237c1496bb7566637d2bacf51c67d8c984d4e56`: [rattle-prebuilt](https://github.com/BackendCat/rattle-prebuilt) has it built, unofficially, or [build it](https://github.com/anthropics/rattle/blob/3237c1496bb7566637d2bacf51c67d8c984d4e56/rattle/README.md#building-from-source), which its README gives four to six hours on 12 cores, with 32 GiB of memory. You also need an x86-64-v3 processor and [Bazelisk](https://bazel.build/install/bazelisk) as `bazel`.
 
-Then make a folder with six files. `.bazelversion` and `.bazelrc` are copies of the ones in this repository, and `src/main.rt` is the example above. For this checkout (0.3.0, unreleased), put these paths and the pinned passhash dependency in the root `MODULE.bazel`.
+Then make a folder with six files. `.bazelversion` and `.bazelrc` are copies of the ones in this repository, and `src/main.rt` is the example above. `MODULE.bazel` names both dependencies, here 0.3.0 (unreleased) from a checkout:
 
 ```starlark
 bazel_dep(name = "unsatcert")
 local_path_override(module_name = "unsatcert", path = "/path/to/unsatcert")
-
-bazel_dep(name = "passhash")
-git_override(
-    module_name = "passhash",
-    remote = "https://github.com/BackendCat/passhash.git",
-    commit = "b2ea0442c9769d2a63950806354c7e241262e7b1",  # v0.2.0
-)
 
 bazel_dep(name = "rattle")
 local_path_override(
@@ -66,7 +59,7 @@ local_path_override(
 )
 ```
 
-Put these three lines in `proofs/Lib.antt` so the compiler can discharge simple goals such as the overflow check for `x + 1` when `x` is known to be in range.
+`proofs/Lib.antt` has these three lines. Without them the build refuses even an `x + 1` that cannot overflow:
 
 ```antt
 from RattleGenerated.Prelude use ThisTarget
