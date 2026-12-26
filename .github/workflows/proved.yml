@@ -58,13 +58,12 @@ jobs:
           MODULE
 
       - name: Proved build and its tests
-        working-directory: ${{ runner.temp }}/workspace
         run: |
-          bazel build @unsatcert//checker:unsatcert @unsatcert//example:example @unsatcert//cli:unsatcert_cli
-          bazel test @unsatcert//checker:unsatcert_test @unsatcert//example:example_test
+          bazel build --jobs=4 --local_resources=memory=12288 //checker:unsatcert //example:example //cli:unsatcert_cli
+          bazel test --jobs=4 --local_resources=memory=12288 //checker:unsatcert_test //example:example_test
 
       - name: Pack twice and try the example in an empty folder
-        run: tests/archive.sh "$VERSION" "$RUNNER_TEMP/workspace/bazel-bin/external/unsatcert+/cli/unsatcert_cli"
+        run: tests/archive.sh "$VERSION" bazel-bin/cli/unsatcert_cli
 
       # Before anything of npm or of the other checkers runs here, since that could change the archive. A test that fails later still
       # ends this job, and then nothing is signed.
