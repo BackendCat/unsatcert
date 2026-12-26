@@ -9,4 +9,4 @@
 +    let Ok(mut certificate) = File::open("certificate.lrat") else {
          return Err(String::from("cannot read the certificate's file"));
      };
-     let Some(certificate_bytes) = read_to_end(&mut certificate) else {
+     let Some(checked) = read_certificate(&mut certificate, &formula_bytes, digest) else {

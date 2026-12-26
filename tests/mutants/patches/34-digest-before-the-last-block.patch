@@ -1,11 +1,11 @@
-# The certificate digest misses the last 64 bytes.
---- a/cli/src/digest.rt
-+++ b/cli/src/digest.rt
-@@ -10,5 +10,6 @@
-     // A short write can leave a prefix. Put the verdict last.
-     let mut output = comment(formula, b"  formula\n");
--    output.extend_from_slice(&comment(certificate, b"  certificate\n"));
-+    let end = if certificate.len() > 64 { certificate.len() - 64 } else { 0 };
-+    output.extend_from_slice(&comment(&certificate[..end], b"  certificate\n"));
-     output.extend_from_slice(&line);
-     output
+# Skip the last 64 bytes of each certificate block in its digest.
+--- a/cli/src/main.rt
++++ b/cli/src/main.rt
+@@ -236,5 +236,6 @@
+         let bytes = block.split_at(count).0;
+         proof.push(bytes);
+-        parts = hash_block(digest, parts, bytes)?;
++        let end = bytes.len().saturating_sub(64);
++        parts = hash_block(digest, parts, &bytes[..end])?;
+     }
+ }

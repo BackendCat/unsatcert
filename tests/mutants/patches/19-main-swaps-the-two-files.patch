@@ -1,12 +1,18 @@
-# The program gives `verify` the certificate as the formula.
+# The program reads the certificate as the formula and the formula as the certificate.
 --- a/cli/src/main.rt
 +++ b/cli/src/main.rt
-@@ -105,7 +105,7 @@ fn judge(formula: OsString, certificate: OsString) -> Result<u8, String>
+@@ -136,5 +136,6 @@
+     ensures io { result ≡ Ok 0 → specs.WasSaid paths this-call.ends }
+ {
+-    let Ok(mut formula) = File::open(formula) else {
++    let other = formula;
++    let Ok(mut formula) = File::open(certificate) else {
+         return Err(String::from("cannot read the formula's file"));
+     };
+@@ -142,5 +143,5 @@
+         return Err(String::from("cannot read the formula's file"));
+     };
+-    let Ok(mut certificate) = File::open(certificate) else {
++    let Ok(mut certificate) = File::open(other) else {
          return Err(String::from("cannot read the certificate's file"));
      };
-     let mut output = io::stdout_session();
--    let (line, status) = match verify(&formula_bytes, &certificate_bytes) {
-+    let (line, status) = match verify(&certificate_bytes, &formula_bytes) {
-         Ok(()) => (b"s VERIFIED\n".to_vec(), 0),
-         Err(Refusal::Formula(reason)) => return Err(format!("{}", Refusal::Formula(reason))),
-         Err(refusal) => {

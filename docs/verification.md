@@ -305,7 +305,7 @@ when two literals are open, a `follows` that says `Ok` when the hints run out, a
 `add_rat` that still promises entailment, a DIMACS reader that swaps the sign, lets a comment swallow the lines behind it,
 ignores the clause count or lets a stray carriage return through, a binary number that shifts too far, a `main` that exits with
 0 on a refusal, stops at a short read, prints a verdict behind the reason of a refusal or says 0 after a short write, and
-others. The six digest changes take any word of eight bytes for the option, hash the wrong file, take only the first 65536 bytes, omit the last 64 bytes,
+others. The six digest changes take any word of eight bytes for the option, hash the wrong file, take only the first 65536 bytes, omit the last 64 bytes of each read,
 ignore the flag or put the verdict first. Each build must stop at an open goal or a written proof that no longer
 fits. The latter is weaker evidence, since a harmless edit can also break a proof. `tests/mutants/lemmas.sh`
 does the same to six definitions of the specification.

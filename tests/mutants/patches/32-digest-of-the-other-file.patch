@@ -4,7 +4,7 @@
 @@ -9,5 +9,5 @@
 
      // A short write can leave a prefix. Put the verdict last.
--    let mut output = comment(formula, b"  formula\n");
-+    let mut output = comment(certificate, b"  formula\n");
-     output.extend_from_slice(&comment(certificate, b"  certificate\n"));
+-    let mut output = comment(&sha256(formula), b"  formula\n");
++    let mut output = comment(hash, b"  formula\n");
+     output.extend_from_slice(&comment(hash, b"  certificate\n"));
      output.extend_from_slice(&line);

@@ -1,11 +1,11 @@
-# A formula longer than the read buffer is identified by its first buffer only.
+# A long formula is identified by its first read buffer only.
 --- a/cli/src/digest.rt
 +++ b/cli/src/digest.rt
 @@ -9,5 +9,6 @@
 
      // A short write can leave a prefix. Put the verdict last.
--    let mut output = comment(formula, b"  formula\n");
+-    let mut output = comment(&sha256(formula), b"  formula\n");
 +    let prefix = if formula.len() > 65536 { &formula[..65536] } else { formula };
-+    let mut output = comment(prefix, b"  formula\n");
-     output.extend_from_slice(&comment(certificate, b"  certificate\n"));
++    let mut output = comment(&sha256(prefix), b"  formula\n");
+     output.extend_from_slice(&comment(hash, b"  certificate\n"));
      output.extend_from_slice(&line);

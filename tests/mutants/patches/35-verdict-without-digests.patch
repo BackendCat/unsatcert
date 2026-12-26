@@ -1,10 +1,10 @@
 # The caller drops the flag before the write.
 --- a/cli/src/main.rt
 +++ b/cli/src/main.rt
-@@ -159,5 +159,5 @@
+@@ -162,5 +162,5 @@
          say(STANDARD_ERROR, ": note: the formula has an empty clause, so any certificate would do");
      }
--    let line = digest::answer(digest, &formula_bytes, &certificate_bytes, line);
-+    let line = digest::answer(false, &formula_bytes, &certificate_bytes, line);
+-    let line = digest::answer(digest, &formula_bytes, &checked.1, line);
++    let line = digest::answer(false, &formula_bytes, &checked.1, line);
      prove! { specs.WasAnswer paths line status output.run };
      match output.write(&line) {

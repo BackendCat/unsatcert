@@ -2,7 +2,7 @@
 --- a/cli/src/digest.rt
 +++ b/cli/src/digest.rt
 @@ -12,4 +12,5 @@
-     output.extend_from_slice(&comment(certificate, b"  certificate\n"));
+     output.extend_from_slice(&comment(hash, b"  certificate\n"));
 -    output.extend_from_slice(&line);
 -    output
 +    let mut verdict = line;
