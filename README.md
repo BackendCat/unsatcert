@@ -3,6 +3,11 @@
 How do you check a SAT solver's answer of `UNSAT`?
 `unsatcert` replays its LRAT proof against your DIMACS file to check that the formula is unsatisfiable.
 
+Use the Rattle library with `bazel_dep(name = "unsatcert")` and the
+[overrides and caller](docs/first-use.md). Feed both pieces to `Blocks::push`, then ask `finish` for the answer.
+In that project, `bazel build //:check && "$PWD/bazel-bin/check"` prints `require final hints`.
+Check [what can change](docs/guarantees.md#using-another-release) before updating.
+
 The command and library are written in [Rattle](https://github.com/anthropics/rattle), a Rust-like language with a proof checker.
 In a proved build, `Ok` from `verify` means that no assignment satisfies the formula in those DIMACS bytes.
 
