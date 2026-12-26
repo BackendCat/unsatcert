@@ -134,11 +134,10 @@ The tests that close or fill the output are about how the program behaves then. 
   It tries to warn on standard error. In digest mode even an unused certificate is hashed in full.
 - Deletion. Deleting any clause at any time keeps the theorem. Whether a deletion made sense is not checked.
 - Resources. The checker takes 16 bytes for each variable number up to the largest one so far, used or not, and one slot of 24
-  bytes for each id up to the largest. Each step of a certificate can skip 2^24 variables (256 MB) or ids (384 MB). So a small
-  file can use up memory: 43 bytes that name variable 100000000 take 1.5 GB. The largest variable that the program reads,
-  2147483647, would take 32 GiB. It keeps the formula and any unfinished certificate step, which can take the whole file. Bound both downloads before checking them. Running out of memory or stack is an abort and not a
-  verdict. The program reserves 256 MB of addresses when it starts, so below `ulimit -v 270000` it crashes at once. Time can
-  grow with the square of a file's size. Different steps can use the same long clause, and a RAT step may visit every stored
+  bytes per id. One step can skip 2^24 variables (256 MiB) or ids (384 MiB). DIMACS stops at 2147483647.
+  LRAT can name variable 2147483648. Variable 100000000 already needs about 1.5 GiB in slots. Allow about 270000 KiB to start.
+  Bound both files. The formula and an unfinished step can occupy their full sizes. Memory or stack exhaustion aborts without a verdict.
+  Time can grow quadratically. Steps can reuse long clauses and a RAT step may visit every stored
   clause. Within one chain of hints, the checker scans each clause of at least 64 literals only once. To reach a repeat it
   must have found a unit and set it true. Later units cannot change that value without a conflict ending the chain.
 
