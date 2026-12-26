@@ -47,7 +47,7 @@ with 2 would meet the return clause of `main`.
 | What CaDiCaL 3.1.1 writes with `--lrat` is taken, text and binary, with new variables too | tests on 7 formulas; on our machine 6 more, the largest certificate 22 MB | `differential.mts: checkOriginal` |
 | Text and binary of one certificate get the same answer | tests | `small.test.mts`; `reads_the_same_steps_from_text_and_from_binary` |
 | What `drat-trim -L` makes of a DRAT proof is taken. Not if there are comments among the clauses, which drat-trim reads in another way | tests on the same formulas | `differential.mts: lratByDratTrim` |
-| A refusal names the step, the clause and the hint, or the byte where the certificate is no LRAT | tests, to the byte | `small.test.mts`, `refusals.test.mts` |
+| Refusals give a missing empty clause, parse offset or failed step with clause and reason. Some name a hint | tests, to the byte | `small.test.mts`, `refusals.test.mts` |
 
 **Use it in a script**
 
