@@ -1,17 +1,21 @@
 # unsatcert
 
-Check that a SAT solver was right to say "unsatisfiable": a Rattle library and a command that replay its LRAT certificate against the DIMACS file of the formula. In a proved build, `Ok` from `verify` is proved to mean that the bytes of that file describe a formula that no assignment satisfies.
+How do you check a SAT solver's answer of `UNSAT`?
+`unsatcert` replays its LRAT proof against your DIMACS file to check that the formula is unsatisfiable.
+
+The command and library are written in [Rattle](https://github.com/anthropics/rattle), a Rust-like language with a proof checker.
+In a proved build, `Ok` from `verify` means that no assignment satisfies the formula in those DIMACS bytes.
 
 [![proved build](https://github.com/BackendCat/unsatcert/actions/workflows/proved.yml/badge.svg)](https://github.com/BackendCat/unsatcert/actions/workflows/proved.yml)
 [![Rattle at commit 3237c14](https://img.shields.io/badge/Rattle-3237c14-5cc8b8)](https://github.com/anthropics/rattle/tree/3237c1496bb7566637d2bacf51c67d8c984d4e56)
-[![platform: x86-64 Linux](https://img.shields.io/badge/platform-x86--64%20Linux-e9a93c)](#limits)
+[![platform: x86-64-v3 Linux](https://img.shields.io/badge/platform-x86--64--v3%20Linux-e9a93c)](#limits)
 [![license: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
-Rattle is a Rust-like language whose compiler checks proofs about the code. It is a research preview.
+Rattle is a research preview. The command is [one download](#install) for x86-64-v3 Linux.
 
 ## Example
 
-Three talks are at the same hour, and there are two rooms. [rooms.cnf](example/rooms.cnf) asks for a plan, and a solver says that there is none. A wrong "no" looks just like a right one. So the solver, here CaDiCaL 3.1.1, also writes down [its steps](example/rooms.lrat), and this checks them:
+[Three talks, two rooms](example/rooms.cnf), all at the same hour. Cut the last step from [CaDiCaL 3.1.1's proof](example/rooms.lrat) and the empty clause is missing.
 
 <!-- output of the next script -->
 ```text
@@ -22,7 +26,7 @@ $ unsatcert_cli rooms.cnf cut.lrat
 s NOT VERIFIED: the certificate ends without the empty clause
 ```
 
-The second time the last step is missing.
+The second call exits 1. It leaves the question open. A refused proof does not mean the talks fit.
 
 ## Install
 
@@ -148,52 +152,8 @@ Ok(())
 step 0, clause 3: the hints end without a conflict
 ```
 
-You need Rattle at commit `3237c1496bb7566637d2bacf51c67d8c984d4e56`: [rattle-prebuilt](https://github.com/BackendCat/rattle-prebuilt) has it built, unofficially, or [build it](https://github.com/anthropics/rattle/blob/3237c1496bb7566637d2bacf51c67d8c984d4e56/rattle/README.md#building-from-source), which its README gives four to six hours on 12 cores, with 32 GiB of memory. You also need an x86-64-v3 processor and [Bazelisk](https://bazel.build/install/bazelisk) as `bazel`.
-
-Then make a folder with six files. `.bazelversion` and `.bazelrc` are copies of the ones in this repository, and `src/main.rt` is the example above. `MODULE.bazel` names both dependencies:
-
-```starlark
-bazel_dep(name = "unsatcert")
-git_override(
-    module_name = "unsatcert",
-    remote = "https://github.com/BackendCat/unsatcert.git",
-    tag = "v0.3.1",
-)
-
-bazel_dep(name = "rattle")
-local_path_override(
-    module_name = "rattle",
-    # the rattle/ folder in the checkout
-    path = "/path/to/rattle/rattle",
-)
-```
-
-`proofs/Lib.antt` has these three lines. Without them the build refuses even an `x + 1` that cannot overflow:
-
-```antt
-from RattleGenerated.Prelude use ThisTarget
-mod proofs ⦃this_target : ThisTarget⦄ where
-pub from Rattle.core.specs.Lemmas.Auto use auto as default_tactic
-```
-
-`BUILD.bazel` describes the program:
-
-```starlark
-load(
-    "@rattle//bazel:rules.bzl",
-    "rattle_binary",
-)
-
-rattle_binary(
-    name = "program",
-    deps = [
-        "@unsatcert//:unsatcert",
-        "@rattle//library/std",
-    ],
-)
-```
-
-`bazel run //:program` proves, compiles and runs it. The first run also checks Rattle's library: minutes, up to 14 GiB.
+[Build this example](docs/api.md#build-the-library-example) with Rattle and Bazel on x86-64-v3 Linux.
+The first build checks the standard library and can use up to 14 GiB.
 
 | Call | Effect |
 |---|---|
@@ -207,7 +167,10 @@ Data: `Literal { variable: u32, negated: bool }`, or `Literal::from_dimacs(-3)`;
 
 ## Prove your own function
 
-A function of yours can promise something about a certificate: [`example/`](example/src/lib.rt) has `follows_from`, with `ensures { result ≡ true → Entails premises [ conclusion ] }` after `ghost { from Rattle.unsatcert.specs use Entails };`. Write `Rattle.unsatcert.specs`, not the `specs` that messages print: in your crate `specs` is your own. The proof is [five lines](example/proofs/Lib.antt) and cites `holds_append` from `Rattle.unsatcert.specs.Lemmas`: a formula holds when each part holds. No clause promises acceptance, so `ensures { result ≡ true }` for a certificate that you hold cannot be proved. [docs/api.md](docs/api.md) shows the file.
+[`follows_from`](example/src/lib.rt) proves that a conclusion follows from the premises if the check succeeds.
+Use `Rattle.unsatcert.specs` in your crate. Its own `specs` names a different module.
+[The proof and the clause](docs/api.md#prove-your-own-function) show how to use `holds_append`.
+No clause promises that a certificate will be accepted.
 
 ## Guarantees
 
@@ -260,6 +223,8 @@ Milliseconds, the median of 21 runs in which the programs took turns, on a lapto
 - [`docs/api.md`](docs/api.md): every call with its clauses, first mistakes
 - [`docs/verification.md`](docs/verification.md): every theorem, trusted base, checks
 - [CHANGELOG](CHANGELOG.md), [CONTRIBUTING](CONTRIBUTING.md), [SECURITY](SECURITY.md), [`example/`](example)
+
+Did it find something, or miss something? [Tell us](https://github.com/BackendCat/unsatcert/issues)
 
 ## License
 

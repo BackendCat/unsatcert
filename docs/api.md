@@ -3,6 +3,54 @@
 Every public item with its types and clauses, and what a caller proves on top of them. The clauses are the ones in
 `checker/src/lib.rt` and `checker/src/dimacs.rt`; the definitions they use are in `checker/specs/`.
 
+## Build the library example
+
+You need Rattle at commit `3237c1496bb7566637d2bacf51c67d8c984d4e56`: [rattle-prebuilt](https://github.com/BackendCat/rattle-prebuilt) has it built, unofficially, or [build it](https://github.com/anthropics/rattle/blob/3237c1496bb7566637d2bacf51c67d8c984d4e56/rattle/README.md#building-from-source), which its README gives four to six hours on 12 cores, with 32 GiB of memory. You also need an x86-64-v3 processor and [Bazelisk](https://bazel.build/install/bazelisk) as `bazel`.
+
+Then make a folder with six files. `.bazelversion` and `.bazelrc` are copies of the ones in this repository, and `src/main.rt` is the [example above the table](../README.md#library). `MODULE.bazel` names both dependencies:
+
+```starlark
+bazel_dep(name = "unsatcert")
+git_override(
+    module_name = "unsatcert",
+    remote = "https://github.com/BackendCat/unsatcert.git",
+    tag = "v0.3.1",
+)
+
+bazel_dep(name = "rattle")
+local_path_override(
+    module_name = "rattle",
+    # the rattle/ folder in the checkout
+    path = "/path/to/rattle/rattle",
+)
+```
+
+Start `proofs/Lib.antt` with the [first two lines of the example](../example/proofs/Lib.antt#L1-L2).
+Add this third line to set the default tactic.
+
+```antt
+pub from Rattle.core.specs.Lemmas.Auto use auto as default_tactic
+```
+
+`BUILD.bazel` describes the program:
+
+```starlark
+load(
+    "@rattle//bazel:rules.bzl",
+    "rattle_binary",
+)
+
+rattle_binary(
+    name = "program",
+    deps = [
+        "@unsatcert//:unsatcert",
+        "@rattle//library/std",
+    ],
+)
+```
+
+`bazel run //:program` proves, compiles and runs it. The first run also checks Rattle's library: minutes, up to 14 GiB.
+
 ## From files
 
 | Call | Types | Clauses |
