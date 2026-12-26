@@ -68,7 +68,7 @@ with 2 would meet the return clause of `main`.
 | Promise | Held by | Where |
 |---|---|---|
 | `is_refuted()` is only true if the formula given to `new` has no solution, whatever was added and removed since | proof | `is_refuted` |
-| Until a RAT step is accepted, each clause that `add` accepts follows from the formula | proof | `add` (`derived`) |
+| `add` preserves `implied` and proves entailment on success when it holds. `add_rat` can lose that guarantee even on rejection | proof | `add` (`derived`) |
 | A step that is not accepted changes nothing that a later one can see, and leaves its id free | proof for the formula, tests for the rest | `add`; `a_rejected_step_leaves_no_values_for_the_next`, `accepts_a_step_again_under_the_id_of_a_rejected_one` |
 | No input makes a call panic or run for ever, nothing is printed or opened. Not if memory runs out | proof | `#![total]` |
 | `check`, `replay` and `verify` agree on one formula and certificate | proof that `check` returns the success bit of the `replay` it calls, tests for `verify` | `check-returns` in `checker/proofs/Lib.antt`, `check`; `verifies_the_bytes_of_two_files` |

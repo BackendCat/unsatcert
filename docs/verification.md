@@ -27,8 +27,8 @@ The parts of `verify` promise the same for a caller who has a formula in memory:
 - `Checker`, step by step: if `is_refuted()` returns `true`, the formula that was given to `Checker::new` has no satisfying
   assignment, whatever calls to `add`, `add_rat` and `remove` came in between. That rests on the clauses of its five functions:
   `new` starts with this formula, no other one changes it, and `is_refuted` speaks of it.
-- `add` returning `Ok` means that the clause is entailed by the formula, as long as no RAT step was accepted. A clause from a
-  RAT step need not be entailed. From the first one on `implied` is false, and `add` promises nothing about single clauses.
+- `implied` starts true. `add` preserves it and proves entailment on success while it holds.
+  The `add_rat` contract allows it to become false even on rejection. Failed propagation can advance the stamp.
 
 The invariant behind RAT is `Keeps` in `checker/specs/Lib.antt`: if an assignment satisfies the formula, then some assignment,
 perhaps another one, satisfies every stored clause. A step that adds an entailed clause keeps that, a deletion keeps it, and

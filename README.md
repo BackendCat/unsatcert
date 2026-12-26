@@ -198,7 +198,7 @@ In a build with proofs, the compiler has checked these for every input:
 - If `read_dimacs` returns a formula, it is the one that the bytes describe.
 - If `replay` returns `Ok`, or `check` returns `true`, every assignment makes some clause of the formula false.
 - If `is_refuted` returns `true`, the same holds for the formula given to `Checker::new`, whatever was added and removed since.
-- If `add` returns `Ok`, and no RAT step was accepted before, the clause follows from the formula. A clause from a RAT step need not follow from it.
+- `add` proves entailment on success if `implied` holds. It starts true. Even a rejected `add_rat` need not preserve it by contract.
 - Every call returns, and none panics.
 
 Two short files say what these words mean: `Unsatisfiable` in [`checker/specs/Lib.antt`](checker/specs/Lib.antt), and what a DIMACS file says in [`checker/specs/Dimacs.antt`](checker/specs/Dimacs.antt).
