@@ -4,6 +4,7 @@
 
 The command now reads LRAT in blocks. It can check certificates much larger than memory when the clause database fits.
 The library adds `Blocks`. The binary DRAT example shows how to convert a trace and check the resulting LRAT against the original formula.
+The command now proves the exit status of a refusal and requires a complete verdict write for status 1.
 
 ## 0.3.1 - 2026-12-26
 
