@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { closeSync, mkdtempSync, openSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { closeSync, mkdtempSync, openSync, readFileSync, rmSync, truncateSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { after, test } from "node:test";
@@ -96,6 +96,22 @@ test("hashes both sides of a cut at the last required terminator", () => {
 
 test("gives no comments on a formula error", () => {
   assert.equal(check("bad header", conflict).status, 2);
+});
+
+test("a long unused certificate tail can exhaust memory before any answer", () => {
+  const limited = () => spawnSync("prlimit", ["--as=307200000", "--core=0", "--", program, ...args], {
+    encoding: "utf8", timeout: 10000,
+  });
+  writeFileSync(formula, units);
+  writeFileSync(certificate, conflict);
+  assert.equal(limited().status, 0);
+
+  truncateSync(certificate, 128 * 1024 * 1024);
+  const run = limited();
+
+  assert.ifError(run.error);
+  assert.ok(run.status !== 0 && run.status !== 1);
+  assert.equal(run.stdout, "");
 });
 
 test("fails on a full output for either verdict", () => {
