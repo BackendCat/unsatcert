@@ -1,0 +1,12 @@
+# A short write could leave a complete verdict before either digest.
+--- a/cli/src/digest.rt
++++ b/cli/src/digest.rt
+@@ -11,5 +11,6 @@
+     let mut output = comment(formula, b"  formula\n");
+     output.extend_from_slice(&comment(certificate, b"  certificate\n"));
+-    output.extend_from_slice(&line);
+-    output
++    let mut verdict = line;
++    verdict.extend_from_slice(&output);
++    verdict
+ }

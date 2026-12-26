@@ -19,3 +19,4 @@ shows README.md example/refute/src/main.rt
 shows README.md example/refute/expected.txt
 shows docs/api.md example/proofs/Lib.antt
 echo "README.md and docs/api.md show the examples as they are"
+shows README.md tests/program/gate.sh

@@ -121,7 +121,30 @@ This is one static file for Linux on an x86-64-v3 processor. The second command 
 
 Ask for status 0: a write cut short can leave the words `s VERIFIED` in front of a 2. `--version` and `--help` exit with 0 too.
 
-Give the solver and the checker the same file, and let nothing change it meanwhile. `verify` on bytes that you hold has no such gap.
+### Release gate
+
+Use a fresh private directory with just the completed `formula.cnf`, pinned
+executables `cadical` and `unsatcert_cli`, and a trusted `tools.sha256` for those
+two names. Export `expected`, the 64 lowercase hex digits from the producer's
+manifest for this formula, property and revision. Run this as a shell script
+and require its own status 0. Adjust both time limits for the job.
+
+```sh
+sha256sum -c tools.sha256 >&2 || exit 2
+cnf=$(sha256sum formula.cnf) || exit 2
+[ "${cnf%% *}" = "$expected" ] || exit 2
+rc=0
+timeout 60 ./cadical --lrat -q formula.cnf certificate.lrat >solver.log || rc=$?
+[ "$rc" -eq 20 ] || exit 2
+proof=$(sha256sum certificate.lrat) || exit 2
+printf 'c %s  formula\nc %s  certificate\ns VERIFIED\n' "$expected" "${proof%% *}" >wanted || exit 2
+timeout 60 ./unsatcert_cli --digest formula.cnf certificate.lrat >actual || exit 2
+cmp -s wanted actual || exit 2
+```
+
+Keep the files immutable through publication, since a name can change after the check.
+The proof may have an ignored tail or come from another run, even when the result is right.
+Check the encoding against a known failing case, since inconsistent assumptions can prove every property.
 
 ## Guarantees
 

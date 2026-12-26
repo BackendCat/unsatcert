@@ -88,7 +88,7 @@ jobs:
           (cd .scratch/release && sha256sum -c ./*.sha256)
           tar -xf .scratch/release/*.tar.gz -C "$RUNNER_TEMP"
           export UNSATCERT_PROGRAM="$RUNNER_TEMP/unsatcert-$VERSION-linux-x86_64/unsatcert_cli"
-          tsx --test --test-reporter=dot tests/model/small.test.mts tests/program/refusals.test.mts
+          tsx --test --test-reporter=dot tests/model/small.test.mts tests/program/*.test.mts
           tsx tests/certificates/differential.mts tests/certificates/solver=7
 
       - name: Planted bugs are refused by the proved build

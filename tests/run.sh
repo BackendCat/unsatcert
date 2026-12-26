@@ -77,7 +77,7 @@ step "model on the hand-written certificates" tsx --test --test-reporter=dot "$r
 
 name="compiled program: hand-written certificates and refusals"
 if [ -n "${UNSATCERT_PROGRAM:-}" ]; then
-  step "$name" tsx --test --test-reporter=dot "$root/tests/model/small.test.mts" "$root/tests/program/refusals.test.mts"
+  step "$name" tsx --test --test-reporter=dot "$root/tests/model/small.test.mts" "$root"/tests/program/*.test.mts
 else skip "$name" "UNSATCERT_PROGRAM is not set"; fi
 
 name="differential run on the solver's certificates"
