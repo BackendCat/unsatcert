@@ -46,6 +46,7 @@ describe("README gate", { skip: !existsSync(solver) && "needs CaDiCaL" }, () => 
     ["different checker", { wrongToolHash: true }],
     ["default DRAT", { solverCommand: 'exec "$solver" -q formula.cnf certificate.lrat' }],
     ["failed solver with an old proof", { solverCommand: "echo '3 0 1 2 0' >certificate.lrat\nexit 1" }],
+    ["solver status 20 with a cut proof", { solverCommand: "printf '\\141\\006\\000\\002\\004' >certificate.lrat\nexit 20" }],
     ["a different contradiction after solving", { beforeCheck: "echo 'c new generation' >>formula.cnf" }],
     ["a different proof with the same verdict", { beforeCheck: "echo 'ignored tail' >>certificate.lrat" }],
     ["a failed checker with full output", { beforeCheck: '"$checker" "$@"\nexit 1' }],

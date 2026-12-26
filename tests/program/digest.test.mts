@@ -3,12 +3,12 @@ import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { closeSync, mkdtempSync, openSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { after, test } from "node:test";
 import { programPath } from "./program.mts";
 
 if (!programPath) throw new Error("UNSATCERT_PROGRAM must name the compiled program");
-const program = programPath;
+const program = resolve(programPath);
 const scratch = mkdtempSync(join(tmpdir(), "unsatcert-digests-"));
 after(() => rmSync(scratch, { recursive: true, force: true }));
 
@@ -49,6 +49,25 @@ for (const size of [55, 56, 63, 64, 65, 65535, 65536, 65537, 131073]) {
     assert.equal(check(cnf, proof).status, 0);
   });
 }
+
+test("reads a formula named ./--digest", () => {
+  writeFileSync(join(scratch, "--digest"), units);
+  writeFileSync(certificate, conflict);
+  const run = spawnSync(program, ["./--digest", certificate], { cwd: scratch, encoding: "utf8" });
+
+  assert.deepEqual([run.status, run.stdout], [0, verified]);
+});
+
+test("the same hints fail for the satisfiable clauses 1 and -2", () => {
+  assert.equal(check("p cnf 2 2\n1 0\n-2 0\n", conflict).status, 1);
+});
+
+test("gives no comments on a read failure", () => {
+  writeFileSync(formula, units);
+  const run = spawnSync(program, ["--digest", formula, scratch], { encoding: "utf8" });
+
+  assert.deepEqual([run.status, run.stdout], [2, ""]);
+});
 
 test("the valid 18-byte prefix identifies a different formula", () => {
   const whole = "p cnf 2 2\n1 0\n-1 02 0\n";

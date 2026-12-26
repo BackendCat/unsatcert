@@ -1,6 +1,5 @@
 #!/bin/bash
-# The documents show the examples as the files have them: README.md has the program of example/refute and its output, and
-# the five lines of the example's function; docs/api.md has the proofs file of the example.
+# Keep the examples and the release gate identical to the files under test.
 set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
 cd "$root"
@@ -18,5 +17,5 @@ PY
 shows README.md example/refute/src/main.rt
 shows README.md example/refute/expected.txt
 shows docs/api.md example/proofs/Lib.antt
-echo "README.md and docs/api.md show the examples as they are"
 shows README.md tests/program/gate.sh
+echo "README.md and docs/api.md show the examples and gate as they are"

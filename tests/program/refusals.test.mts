@@ -90,8 +90,20 @@ test("says that any certificate would do for a formula with an empty clause", ()
   }
 });
 
+test("the empty clause note can be lost", () => {
+  const run = shell('"$0" "$1" "$2" 2>/dev/full', "p cnf 1 1\n-0\n");
+  assert.deepEqual([run.status, run.stdout, run.stderr], [0, "s VERIFIED\n", ""]);
+});
+
 const usage = "usage: unsatcert_cli [--digest] FORMULA.cnf CERTIFICATE.lrat";
-for (const [name, line] of [["missing certificate after --digest", '"$0" --digest "$1"'], ["none", '"$0"'], ["one", '"$0" "$1"'], ["three", '"$0" "$1" "$2" "$2"'], ["a question and two files", '"$0" --version "$1" "$2"']]) {
+for (const [name, line] of [
+  ["none", '"$0"'],
+  ["one", '"$0" "$1"'],
+  ["three", '"$0" "$1" "$2" "$2"'],
+  ["a question and two files", '"$0" --version "$1" "$2"'],
+  ["missing certificate after --digest", '"$0" --digest "$1"'],
+  ["extra argument after --digest and two files", '"$0" --digest "$1" "$2" "$2"'],
+]) {
   test(`tells the usage for the wrong arguments: ${name}`, () => {
     const run = shell(line);
     assert.deepEqual([run.status, run.stdout, run.stderr], [2, "", `unsatcert_cli: ${usage}\n`]);
