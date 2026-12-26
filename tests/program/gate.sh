@@ -1,4 +1,4 @@
-sha256sum -c tools.sha256 >&2 || exit 2
+sha256sum cadical unsatcert_cli >tools.actual && cmp -s tools.sha256 tools.actual || exit 2
 cnf=$(sha256sum formula.cnf) || exit 2
 [ "${cnf%% *}" = "$expected" ] || exit 2
 rc=0

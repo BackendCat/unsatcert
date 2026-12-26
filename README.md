@@ -7,7 +7,7 @@ Check that a SAT solver was right to say "unsatisfiable": a Rattle library and a
 [![platform: x86-64 Linux](https://img.shields.io/badge/platform-x86--64%20Linux-e9a93c)](#limits)
 [![license: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
-Rattle is a Rust-like language whose compiler checks proofs about the code. It is a research preview, and nobody has audited unsatcert.
+Rattle is a Rust-like language whose compiler checks proofs about the code. It is a research preview.
 
 ## Example
 
@@ -45,14 +45,17 @@ step 0, clause 3: the hints end without a conflict
 
 For the command alone, take the [ready program](#command-line). For the library you need Rattle at commit `3237c1496bb7566637d2bacf51c67d8c984d4e56`: [rattle-prebuilt](https://github.com/BackendCat/rattle-prebuilt) has it built, unofficially, or [build it](https://github.com/anthropics/rattle/blob/3237c1496bb7566637d2bacf51c67d8c984d4e56/rattle/README.md#building-from-source), which its README gives four to six hours on 12 cores, with 32 GiB of memory. You also need an x86-64-v3 processor and [Bazelisk](https://bazel.build/install/bazelisk) as `bazel`.
 
-Then make a folder with five files. `.bazelversion` and `.bazelrc` are copies of the ones in this repository, and `src/main.rt` is the example above. `MODULE.bazel` names both dependencies:
+Then make a folder with five files. `.bazelversion` and `.bazelrc` are copies of the ones in this repository, and `src/main.rt` is the example above. For this checkout (0.3.0, unreleased), put these paths and the pinned passhash dependency in the root `MODULE.bazel`.
 
 ```starlark
 bazel_dep(name = "unsatcert")
+local_path_override(module_name = "unsatcert", path = "/path/to/unsatcert")
+
+bazel_dep(name = "passhash")
 git_override(
-    module_name = "unsatcert",
-    remote = "https://github.com/BackendCat/unsatcert.git",
-    tag = "v0.2.1",
+    module_name = "passhash",
+    remote = "https://github.com/BackendCat/passhash.git",
+    commit = "b2ea0442c9769d2a63950806354c7e241262e7b1",  # v0.2.0
 )
 
 bazel_dep(name = "rattle")
@@ -100,37 +103,66 @@ A function of yours can promise something about a certificate: [`example/`](exam
 
 ## Command line
 
-```sh
-curl -LO "https://github.com/BackendCat/unsatcert/releases/download/v0.2.1/unsatcert-0.2.1-linux-x86_64.tar.gz{,.sha256}"
-gh attestation verify unsatcert-0.2.1-linux-x86_64.tar.gz --repo BackendCat/unsatcert \
-  --signer-workflow BackendCat/unsatcert/.github/workflows/release.yml --source-ref refs/tags/v0.2.1 && \
-tar -xf unsatcert-0.2.1-linux-x86_64.tar.gz
+The released 0.2.1 has the two-file command. For `--digest` and the gate below,
+[build 0.3.0 from source](docs/verification.md#building-and-the-program).
 
-cadical --lrat -q formula.cnf certificate.lrat
+```sh
+curl -fLO https://github.com/BackendCat/unsatcert/releases/download/v0.2.1/unsatcert-0.2.1-linux-x86_64.tar.gz || exit 2
+gh attestation verify unsatcert-0.2.1-linux-x86_64.tar.gz --repo BackendCat/unsatcert \
+  --signer-workflow BackendCat/unsatcert/.github/workflows/release.yml --source-ref refs/tags/v0.2.1 || exit 2
+tar -xf unsatcert-0.2.1-linux-x86_64.tar.gz || exit 2
 unsatcert-0.2.1-linux-x86_64/unsatcert_cli formula.cnf certificate.lrat
 ```
 
-This is one static file for Linux on an x86-64-v3 processor. The second command asks whether [our workflow](.github/workflows/release.yml) on GitHub made it from this tag. That workflow builds with all proofs and tests the program. The command needs [gh](https://cli.github.com) 2.68 or later and `gh auth login`. Without them, `sha256sum -c` with the `.sha256` beside the archive shows only that it arrived whole. [Building it yourself](docs/verification.md#building-and-the-program) needs Rattle.
+This is one static file for Linux on an x86-64-v3 processor. The second command asks whether [our workflow](.github/workflows/release.yml) on GitHub made it from this tag. That workflow builds with all proofs and tests the program. The command needs [gh](https://cli.github.com) 2.68 or later and `gh auth login`. The separate `.sha256` beside the archive shows only that it arrived whole.
 
 | Exit status | Meaning |
 |---|---|
 | 0 | It printed `s VERIFIED` |
-| 1 | It printed `s NOT VERIFIED: reason`, also for a DRAT certificate |
+| 1 | It printed `s NOT VERIFIED: reason`. This says nothing about SAT |
 | 2 | No verdict: it cannot read a file or write the verdict, or the formula is not DIMACS text |
-| any other | No verdict: a signal ended it, mostly for want of memory |
+| any other | No verdict. A signal or the supervisor may have ended the run |
 
-Ask for status 0: a write cut short can leave the words `s VERIFIED` in front of a 2. `--version` and `--help` exit with 0 too.
+Check status 0 for this invocation. `--version` and `--help` alone also exit 0.
+`grep VERIFIED` matches refusals too. A formula with an empty clause needs no
+proof step, and the note on standard error can be lost. Replay can stop at the
+first refutation. Success proves UNSAT even if the certificate ends in garbage.
+
+### Identify the inputs
+
+`unsatcert_cli --digest formula.cnf certificate.lrat` puts two SAT comments on
+standard output before either verdict. Each is `c ` followed by a `sha256sum`
+record with 64 lowercase hex digits, two spaces, a fixed label and LF.
+For `p cnf 1 2\n1 0\n-1 0\n` and `3 0 1 2 0\n` the answer is
+
+```text
+c ac42a371b5a124286c410ed5dfa2e3be7ee7d5b1feac6f08e7e1715f0c3669a8  formula
+c 2e9bf73f333fd3624376d1eb676ce8d6240ba39924936c22bc1a522bfb01b8cc  certificate
+s VERIFIED
+```
+
+Each hash covers every byte read, including comments, line endings and unused
+certificate bytes. The program reads each file once and hashes its buffer.
+Without `--digest` it skips hashing. For a formula named `--digest` use `./--digest`.
+
+Both comments and the unchanged verdict go in one write. A short write can
+leave any prefix, even `s VERIFIED` missing only its final LF after both
+comments. The command returns 2 on a short or failed write. Input errors
+give no comments. Check the whole output and the status separately.
 
 ### Release gate
 
 Use a fresh private directory with just the completed `formula.cnf`, pinned
-executables `cadical` and `unsatcert_cli`, and a trusted `tools.sha256` for those
-two names. Export `expected`, the 64 lowercase hex digits from the producer's
+executables `cadical` and `unsatcert_cli`, and an independently trusted
+`tools.sha256` made with `sha256sum cadical unsatcert_cli` in that order.
+Keep inputs and tools immutable and all output and log files distinct.
+Export `expected`, the 64 lowercase hex digits from the producer's
 manifest for this formula, property and revision. Run this as a shell script
-and require its own status 0. Adjust both time limits for the job.
+and require its own status 0. CaDiCaL returns 20 for UNSAT. Its default proof
+format is DRAT, so request LRAT explicitly. Set memory and time limits for the job.
 
 ```sh
-sha256sum -c tools.sha256 >&2 || exit 2
+sha256sum cadical unsatcert_cli >tools.actual && cmp -s tools.sha256 tools.actual || exit 2
 cnf=$(sha256sum formula.cnf) || exit 2
 [ "${cnf%% *}" = "$expected" ] || exit 2
 rc=0
@@ -159,11 +191,17 @@ In a build with proofs, the compiler has checked these for every input:
 
 Two short files say what these words mean: `Unsatisfiable` in [`checker/specs/Lib.antt`](checker/specs/Lib.antt), and what a DIMACS file says in [`checker/specs/Dimacs.antt`](checker/specs/Dimacs.antt).
 
-The command has a proof of its own: it writes `s VERIFIED` only after it has read the file that its first argument names from beginning to end, and only if no assignment satisfies the formula in those bytes. Given two files, it exits with 0 only after writing that whole line. [`cli/specs/Lib.antt`](cli/specs/Lib.antt) says it exactly. This rests on [a few assumptions about the system](docs/verification.md#what-the-command-assumes-of-the-system). That it finishes, and that it gives the right reason for a refusal, is tested and not proved.
+The command's proof ties `s VERIFIED` to a complete read of an unsatisfiable DIMACS formula.
+With `--digest` the first SHA-256 is of those same bytes and the second is of the complete certificate read.
+Given two files, exit 0 requires the whole answer to have been written.
+See [the contract](cli/specs/Lib.antt) and [its system assumptions](docs/verification.md#what-the-command-assumes-of-the-system).
+Termination of the command and refusal reasons are tested.
 
 **[All promises](docs/guarantees.md)**, what holds each, and what we do not promise.
 
 ## Speed
+
+For the [cost of `--digest`](docs/verification.md#cost-of-digest), see the separate comparison with 0.2.1.
 
 Milliseconds, the median of 21 runs in which the programs took turns, on a laptop with a Core Ultra 9 285H:
 
@@ -179,9 +217,9 @@ Milliseconds, the median of 21 runs in which the programs took turns, on a lapto
 ## Limits
 
 - A refusal means only that this certificate was not accepted, not that the formula is satisfiable.
-- With an empty clause, a lone `0`, a formula is unsatisfiable, and any certificate is accepted. The command notes that on standard error.
-- A formula is one `p cnf` line that matches the clauses, then clauses that each end in 0. Words are separated by spaces and tabs, lines end with LF or CRLF, and a comment takes a whole line. Remove the `%` line that ends SATLIB's files, and unpack `.cnf.xz`. A refusal of a formula names no line.
-- The command holds both files in memory. Besides that, memory grows with the largest variable number, at 16 bytes each, and with the largest id, at 24. A tiny file that names variable 100000000 takes 1.5 GB, and each step of a certificate can skip 2^24 variables (256 MB) or ids (384 MB). Running out of memory or stack aborts without a verdict. Under `ulimit -v`, the command needs 270000 to start.
+- For an empty clause any readable certificate will do. Check the parsed formula if that matters. Even `-0` can end a clause.
+- A formula is one `p cnf` line that matches the clauses, then clauses that each end in 0. Words are separated by spaces and tabs, lines end with LF or CRLF, and a comment takes a whole line. Unpack and convert SATLIB inputs before recording their expected hashes. Regenerate a suspect file from its source. A refusal of a formula names no line.
+- The command holds both files in memory even before it checks the header. Besides that, memory grows with the largest variable number, at 16 bytes each, and with the largest id, at 24. A tiny file that names variable 100000000 takes 1.5 GB, and each step of a certificate can skip 2^24 variables (256 MB) or ids (384 MB). Running out of memory or stack aborts without a verdict. Under `ulimit -v`, the command needs 270000 to start.
 - Time can grow with the square of the size of a file that was made to be slow. For files that you do not trust, limit their size, the memory and the time.
 - DRAT is not read; `drat-trim` turns it into LRAT. Binary certificates from CaDiCaL before 1.9.0 cannot be read.
 - The Rattle compiler is not itself verified; its [threat model](https://github.com/anthropics/rattle/blob/3237c1496bb7566637d2bacf51c67d8c984d4e56/rattle/docs/THREAT_MODEL.md) lists what you trust.
@@ -194,4 +232,4 @@ Milliseconds, the median of 21 runs in which the programs took turns, on a lapto
 
 ## License
 
-[MIT](LICENSE).
+[MIT](LICENSE). The command uses [passhash](https://github.com/BackendCat/passhash) and includes its [SHA-256 port notice](tools/sha2-MIT).

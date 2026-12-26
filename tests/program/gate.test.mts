@@ -22,6 +22,7 @@ interface Trial {
   beforeCheck?: string;
   solverCommand?: string;
   wrongToolHash?: boolean;
+  cutToolList?: boolean;
 }
 
 describe("README gate", { skip: !existsSync(solver) && "needs CaDiCaL" }, () => {
@@ -43,6 +44,7 @@ describe("README gate", { skip: !existsSync(solver) && "needs CaDiCaL" }, () => 
     ["stale input", { input: units.replace("-1", " 1") }],
     ["short transfer", { input: whole.slice(0, 18), intended: whole }],
     ["satisfiable input", { input: whole, intended: whole }],
+    ["a tool list cut after the solver", { cutToolList: true }],
     ["different checker", { wrongToolHash: true }],
     ["default DRAT", { solverCommand: 'exec "$solver" -q formula.cnf certificate.lrat' }],
     ["failed solver with an old proof", { solverCommand: "echo '3 0 1 2 0' >certificate.lrat\nexit 1" }],
@@ -59,7 +61,7 @@ describe("README gate", { skip: !existsSync(solver) && "needs CaDiCaL" }, () => 
   }
 });
 
-function trial({ input = units, intended = units, beforeCheck, solverCommand, wrongToolHash }: Trial) {
+function trial({ input = units, intended = units, beforeCheck, solverCommand, wrongToolHash, cutToolList }: Trial) {
   const cwd = mkdtempSync(join(tmpdir(), "unsatcert-gate-"));
   const cnf = join(cwd, "formula.cnf");
   const proof = join(cwd, "certificate.lrat");
@@ -80,7 +82,7 @@ function trial({ input = units, intended = units, beforeCheck, solverCommand, wr
 
     const expectedChecker = hash(readFileSync(wrongToolHash ? cadical : tool));
     const tools = `${hash(readFileSync(cadical))}  cadical\n${expectedChecker}  unsatcert_cli\n`;
-    writeFileSync(join(cwd, "tools.sha256"), tools);
+    writeFileSync(join(cwd, "tools.sha256"), cutToolList ? tools.slice(0, tools.indexOf("\n") + 1) : tools);
 
     const env = { ...process.env, checker, solver, expected: hash(intended) };
     const run = spawnSync("sh", [gate], { cwd, env });
