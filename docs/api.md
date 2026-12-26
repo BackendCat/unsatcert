@@ -114,8 +114,8 @@ from that formula. `implied` starts as true. A program that never calls `add_rat
 that `add` accepts. `is_refuted` means the same in both cases. If `implied` is false, nothing is said: the clauses may still
 follow. In fact only a RAT step that `add_rat` accepts ends `implied`, but its clauses do not promise that. By them, a call that
 returns `Err` may end it too, so a proof cannot use `implied` behind any call of `add_rat`.
-That a step which is not accepted leaves its id free is tested (`accepts_a_step_again_under_the_id_of_a_rejected_one`), not
-proved. Every call returns and none panics, whatever the arguments.
+Rejection consumes no new id. A used id stays taken after deletion. See `accepts_a_step_again_under_the_id_of_a_rejected_one`.
+Every call returns without panic.
 
 The first clauses of a formula have the ids 1, 2 and so on, in order. A step takes an id above every id used before, at most
 2^24 above the next one. It may name new variables, at most 2^24 above the next one, which is the first above all in the formula

@@ -35,9 +35,8 @@ perhaps another one, satisfies every stored clause. A step that adds an entailed
 `checker/proofs/Rat.antt` proves that a RAT step keeps it. With the empty clause in the store nothing satisfies the store, so
 nothing satisfies the formula.
 
-A step that is not accepted leaves no value for the next one to see, which the proofs need: each propagation records its values
-under a stamp of its own, and the checker's invariant is that every recorded stamp is older than the next one. That such a step
-leaves its id free is tested (`accepts_a_step_again_under_the_id_of_a_rejected_one`, and
+Rejection consumes no new id. Used ids stay taken after deletion. Each propagation uses a fresh stamp,
+so failed attempts leave no active values. Reuse of a fresh id is tested (`accepts_a_step_again_under_the_id_of_a_rejected_one` and
 `a_rejected_step_leaves_no_values_for_the_next` for the values), not proved. The stamp is a `usize`: after 2^64 - 2
 propagations, one for each step and one for each resolvent of a RAT step, every step fails with `TooManySkippedIds`, which no
 certificate comes near.
