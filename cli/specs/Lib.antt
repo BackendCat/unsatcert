@@ -130,6 +130,16 @@ IsSaid paths now =
   (bytes : List ℕ) × IsRefuted paths bytes now × (before later : List Exchange) × (call : Exchange)
   × IsWrite 1 bytes call × (call.result ≡ pos (length bytes)) × ((before ++ [ call ]) ++ later ≡ history 3 now)
 
+-- Status 1 requires the entire refusal, down to its line feed.
+abbrev pub IsDenied : Paths → Log → Type 0
+IsDenied paths now =
+  (bytes : List ℕ) × IsRefusal paths bytes now × (before later : List Exchange) × (call : Exchange)
+  × IsWrite 1 bytes call × (call.result ≡ pos (length bytes)) × ((before ++ [ call ]) ++ later ≡ history 3 now)
+
+abbrev pub Delivered : Paths → ℕ → Log → Type 0
+Delivered paths status now =
+  ((status ≡ 0) × IsSaid paths now) ⊎ ((status ≡ 1) × IsDenied paths now)
+
 -- Session 1 is the formula's file, 2 the certificate's, 3 standard output for the verdict, and 0 the rest.
 pub data IsNext (paths : Paths) (earlier : Log) (call : Exchange) : (session : ℕ) → Type 0 where
   opens_formula : IsOpen (paths.formula ++ [ 0 ]) call → IsNext paths earlier call 1
@@ -150,8 +160,8 @@ Judging paths (then_call earlier session call) = Judging paths earlier × IsNext
 abbrev pub IsClaim {κ} : Paths → Ghost {κ} → Type κ
 IsClaim paths ghost = Means ghost (Judging paths)
 
-abbrev pub WasSaid : Paths → Run → Type 0
-WasSaid paths run = (now : Log) → MayBe run now → IsSaid paths now
+abbrev pub WasSaid : Paths → ℕ → Run → Type 0
+WasSaid paths status run = (now : Log) → MayBe run now → Delivered paths status now
 
 -- "--version"
 abbrev pub version : List ℕ

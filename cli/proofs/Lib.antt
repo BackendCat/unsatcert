@@ -3,6 +3,7 @@ mod proofs ⦃this_target : ThisTarget⦄ where
 
 mod Warning
 pub mod Judge
+pub mod Status
 
 from Prim.Native.Nat use ℕ, ◌≤◌
 from Rattle.core.specs.Lemmas.Auto use auto, with_lists

@@ -26,8 +26,8 @@ const BLOCK: usize = 1 << 16;
 fn main() -> u8
     always io { Kept (specs.Judging (specs.paths_in this-call.inputs.arguments)) io.log }
     ensures io {
-        result ≡ 0 → specs.IsQuestion this-call.inputs.arguments
-        ⊎ specs.IsSaid (specs.paths_in this-call.inputs.arguments) io.log
+        (result ≡ 2) ⊎ (((result ≡ 0) × specs.IsQuestion this-call.inputs.arguments)
+        ⊎ specs.Delivered (specs.paths_in this-call.inputs.arguments) result io.log)
     }
 {
     if let Some(answer) = about_itself(&mut env::args()) {
@@ -120,7 +120,7 @@ fn judge_files(formula: OsString, certificate: OsString, digest: bool) -> Result
     requires io { length io.old ≡ 0 }
     always io { Kept (specs.Judging (record { formula = formula; certificate = certificate; digest = digest })) io.log }
     ensures io {
-        result ≡ Ok 0 → specs.WasSaid (record { formula = formula; certificate = certificate; digest = digest }) this-call.ends
+        (code : ℕ) → result ≡ Ok code → specs.WasSaid (record { formula = formula; certificate = certificate; digest = digest }) code this-call.ends
     }
 {
     judge(formula, certificate, digest)
@@ -133,7 +133,7 @@ fn judge(formula: OsString, certificate: OsString, digest: bool) -> Result<u8, S
     requires are_paths { specs.IsPath formula × specs.IsPath certificate }
     requires io { length io.old ≡ 0 }
     always io { Kept (specs.Judging paths) io.log }
-    ensures io { result ≡ Ok 0 → specs.WasSaid paths this-call.ends }
+    ensures io { (code : ℕ) → result ≡ Ok code → specs.WasSaid paths code this-call.ends }
 {
     let Ok(mut formula) = File::open(formula) else {
         return Err(String::from("cannot read the formula's file"));

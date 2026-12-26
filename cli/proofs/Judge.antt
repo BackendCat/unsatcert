@@ -76,7 +76,7 @@ one_more : (old new : List Exchange) (call : Exchange) (count : ℕ) → old ++ 
   → length new ≡ suc count
 one_more old new call count is so_far = omega only (ap length is, length-append old [ call ], so_far)
 
-is_third : (old one two : List Exchange) (first second : Exchange) → old ++ [ first ] ≡ one → one ++ [ second ] ≡ two
+pub is_third : (old one two : List Exchange) (first second : Exchange) → old ++ [ first ] ≡ one → one ++ [ second ] ≡ two
   → length old ≡ 0 → suc (length two) ≡ 3
 is_third old one two first second is_one is_two is_empty =
   ap suc (one_more one two second 1 is_two (one_more old one first 0 is_one is_empty))
@@ -226,34 +226,3 @@ judge-write-requires-clause-allowed ghosts known =
       elim (known.prove now is_now) [
           inl accepted ↦ says_verified _ accepted.1 write
         | inr refused ↦ says_not_verified _ refused.1 write ]
-
-pub judge-returns {𝓁} : ⦃hidden : ffi-os_string-OsString-read-Hidden {𝓁}⦄ → needs.judge-returns-goal {𝓁}
-judge-returns ghosts known =
-  let third = is_third known.io.old known.open-formula.io known.open-certificate.io known.open-formula.ensures.io.0.0
-      known.open-certificate.ensures.io.0.0 known.open-formula.ensures.io.1 known.open-certificate.ensures.io.1 known.requires.io in
-  let to = same_after (next (progress known.this-call.ends known.open-certificate.io)) a_start known.stdout_session-output.ensures.io.0.0 in
-  let output = known.stdout_session-output.result in
-  record {
-    plain = tt;
-    io = λ is now is_now.
-      let in_run = subst (λ run. MayBe run now) (sym to.0) is_now in
-      elim known.after-match-write.branch [
-          inr way ↦ absurd (cc only (is, way.value-is))
-        | inl said ↦
-            let is_zero : known.match-checked.value-field-1 ≡ 0 = cc only (is, said.value-is) in
-            let is_line : known.deref-3.result.now ≡ known.answer-line.result =
-              grind only (with_lists, known.deref-3.ensures.value) in
-            let is_all : said.in-Ok-write.field-0 ≡ length known.answer-line.result =
-              said.if-write-len.is ∙ said.len.ensures.value in
-            let (call, write, added, status) = known.write.ensures.value in
-            let wrote = was_ok (λ n. n) call.result status said.in-Ok-write.is ∙ ap pos is_all in
-            let (later, are_all) = added.1 now in_run in
-            elim (known.prove now in_run) [
-                inr refused ↦ absurd (omega only (is_zero, refused.0))
-              | inl accepted ↦
-                  (known.answer-line.result, accepted.1, output.calls, later, call,
-                   subst (λ bytes. IsWrite 1 bytes call) is_line write, wrote,
-                   are_all ∙ ap (λ id. history id now) (to.1 ∙ third))
-              ]
-        ];
-  }

@@ -6,6 +6,16 @@ the program run on the one in the archive of the release. *Nothing*: we mean it,
 
 **The proofs say when `VERIFIED` is right, and never that it comes.** A checker that refuses everything keeps them all. That good certificates are taken is tested.
 
+## From a file to a status
+
+| Step | Check |
+|---|---|
+| Paths to complete reads | Proved for the calls in `Inputs`. Trust the OS and keep the files stable. |
+| Formula bytes to ordered clauses | Proved by `read_dimacs`. Two readings agree by `describes_one`. |
+| Clauses and certificate to a positive answer | Proved by `replay` and `UnsatisfiableText`. Acceptance of good input is tested. |
+| Verdict to status with two files | Proved by `Delivered`. Status 0 needs a complete verified line. Status 1 needs a complete refusal. Both include any digest lines. |
+| Status 2 and the receiving process | Specific error paths are tested. The proof allows giving up. Trust the receiver to check the status and save the bytes. |
+
 ## Promises
 
 **Trust a `VERIFIED`**

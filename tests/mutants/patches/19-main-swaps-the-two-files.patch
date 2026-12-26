@@ -2,7 +2,7 @@
 --- a/cli/src/main.rt
 +++ b/cli/src/main.rt
 @@ -136,5 +136,6 @@
-     ensures io { result ≡ Ok 0 → specs.WasSaid paths this-call.ends }
+     ensures io { (code : ℕ) → result ≡ Ok code → specs.WasSaid paths code this-call.ends }
  {
 -    let Ok(mut formula) = File::open(formula) else {
 +    let other = formula;

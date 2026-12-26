@@ -65,6 +65,9 @@ word there it names no file.
 2. If `main` returns 0, either the sole argument was `--version` or `--help` (`IsQuestion`), or
    `IsSaid` holds. This includes `IsRefuted` and a write to descriptor 1 in session 3 whose count
    equals the length of that very answer, including the comments when requested and the final LF.
+3. If it returns 1, `IsDenied` holds. The same write condition holds for `IsRefusal`.
+   Every other normal return has status 2. This does not say the checker had to
+   refuse, that a refused formula is satisfiable, or that a later write cannot fail.
 
 The claim is `Kept (Judging paths)`, and `Kept` is Rattle's: the calls of one session are on one file, from its `openat` to its
 `close`. `Judging` alone does not say that.
