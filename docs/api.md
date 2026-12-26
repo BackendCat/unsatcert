@@ -85,13 +85,13 @@ cannot name that variable.
 | `NotDimacs` | Cause |
 |---|---|
 | `StrayReturn` | a carriage return without a line feed behind it, in a comment too |
-| `NoHeader` | the first line that is not a comment is not `p cnf VARIABLES CLAUSES` |
+| `NoHeader` | the first nonblank, noncomment line is not `p cnf VARIABLES CLAUSES` |
 | `CountTooLarge` | a count in the header is above 2147483647 |
 | `WrongClauseCount` | the header gives another number of clauses |
 | `VariableAboveHeader` | a variable is above the header's number of variables |
 | `OpenClause` | the last clause does not end in 0 |
 | `NotALiteral` | a word after the header is not a number; a comment needs a line of its own |
-| `PercentLine` | a `%`, as at the end of SATLIB files |
+| `PercentLine` | a word after the header starts with `%` |
 
 ## From values
 
