@@ -43,7 +43,7 @@ The second call exits 1. It leaves the question open. A refused proof does not m
 
 Only the last command can give this checker's verdict. Conversion may take much more space than the trace. Stop on an error and discard any partial output. This checks unsatisfiability of the CNF. It cannot certify the converter or the history of the DRAT trace.
 
-- **FRAT** needs an elaborator such as [frat-rs](https://github.com/digama0/frat). Check the resulting LRAT with the matching CNF.
+- Give [frat-rs](https://github.com/digama0/frat) `elab` the FRAT, DIMACS and output paths. Check for LRAT. PR steps may need LPR.
 - **VeriPB** proofs need a [pseudo-Boolean checker](https://veripb.org/) and the matching input. A filename alone cannot identify any of these formats.
 
 ## Install
