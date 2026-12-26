@@ -11,112 +11,46 @@ Rattle is a Rust-like language whose compiler checks proofs about the code. It i
 
 ## Example
 
-`x` and `not x` are the clauses 1 and 2. The first certificate adds the empty clause as clause 3, from the hints 1 and 2. The second gives one hint only:
+Three talks are at the same hour, and there are two rooms. [rooms.cnf](example/rooms.cnf) asks for a plan, and a solver says that there is none. A wrong "no" looks just like a right one. So the solver, here CaDiCaL 3.1.1, also writes down [its steps](example/rooms.lrat), and this checks them:
 
-```rust
-#![targets("x86_64-linux")]
-
-use unsatcert::{Literal, Step, replay};
-
-#[unconfined] // allows printing
-fn main() {
-    let x = Literal { variable: 1, negated: false };
-    let not_x = Literal { variable: 1, negated: true };
-    let formula = vec![vec![x], vec![not_x]];
-
-    let derives_empty_clause = vec![Step::Add { id: 3, clause: vec![], hints: vec![1, 2], resolvents: vec![] }];
-    println!("{:?}", replay(formula.clone(), derives_empty_clause));
-
-    let one_hint_short = vec![Step::Add { id: 3, clause: vec![], hints: vec![1], resolvents: vec![] }];
-    if let Err(failure) = replay(formula, one_hint_short) {
-        println!("{failure}");
-    }
-}
-```
-
-It prints:
-
+<!-- output of the next script -->
 ```text
-Ok(())
-step 0, clause 3: the hints end without a conflict
+$ unsatcert_cli rooms.cnf rooms.lrat
+s VERIFIED
+$ head -n 6 rooms.lrat > cut.lrat
+$ unsatcert_cli rooms.cnf cut.lrat
+s NOT VERIFIED: the certificate ends without the empty clause
 ```
+
+The second time the last step is missing.
 
 ## Install
 
-For the command alone, take the [ready program](#command-line). For the library you need Rattle at commit `3237c1496bb7566637d2bacf51c67d8c984d4e56`: [rattle-prebuilt](https://github.com/BackendCat/rattle-prebuilt) has it built, unofficially, or [build it](https://github.com/anthropics/rattle/blob/3237c1496bb7566637d2bacf51c67d8c984d4e56/rattle/README.md#building-from-source), which its README gives four to six hours on 12 cores, with 32 GiB of memory. You also need an x86-64-v3 processor and [Bazelisk](https://bazel.build/install/bazelisk) as `bazel`.
+The command is one static file for Linux on an x86-64-v3 processor. The last three lines are the example above:
 
-Then make a folder with six files. `.bazelversion` and `.bazelrc` are copies of the ones in this repository, and `src/main.rt` is the example above. `MODULE.bazel` names both dependencies:
-
-```starlark
-bazel_dep(name = "unsatcert")
-git_override(
-    module_name = "unsatcert",
-    remote = "https://github.com/BackendCat/unsatcert.git",
-    tag = "v0.3.0",
-)
-
-bazel_dep(name = "rattle")
-local_path_override(
-    module_name = "rattle",
-    # the rattle/ folder in the checkout
-    path = "/path/to/rattle/rattle",
-)
+<!-- script -->
+```sh
+curl -fLO "https://github.com/BackendCat/unsatcert/releases/download/v0.3.0/unsatcert-0.3.0-linux-x86_64.tar.gz{,.sha256}" &&
+  sha256sum -c unsatcert-0.3.0-linux-x86_64.tar.gz.sha256 &&
+  tar -xf unsatcert-0.3.0-linux-x86_64.tar.gz &&
+  cd unsatcert-0.3.0-linux-x86_64 &&
+  curl -fLO "https://raw.githubusercontent.com/BackendCat/unsatcert/main/example/rooms.{cnf,lrat}" &&
+  ./unsatcert_cli rooms.cnf rooms.lrat &&
+  head -n 6 rooms.lrat > cut.lrat &&
+  ./unsatcert_cli rooms.cnf cut.lrat
 ```
+<!-- status 1 -->
 
-`proofs/Lib.antt` has these three lines. Without them the build refuses even an `x + 1` that cannot overflow:
-
-```antt
-from RattleGenerated.Prelude use ThisTarget
-mod proofs ⦃this_target : ThisTarget⦄ where
-pub from Rattle.core.specs.Lemmas.Auto use auto as default_tactic
-```
-
-`BUILD.bazel` describes the program:
-
-```starlark
-load(
-    "@rattle//bazel:rules.bzl",
-    "rattle_binary",
-)
-
-rattle_binary(
-    name = "program",
-    deps = [
-        "@unsatcert//:unsatcert",
-        "@rattle//library/std",
-    ],
-)
-```
-
-`bazel run //:program` proves, compiles and runs it. The first run also checks Rattle's library: minutes, up to 14 GiB.
-
-## Library
-
-| Call | Effect |
-|---|---|
-| `verify(formula: &[u8], certificate: &[u8]) -> Result<(), Refusal>` | Checks the bytes of a DIMACS file against those of an LRAT certificate, text or binary. It never holds the whole certificate as steps |
-| `read_dimacs(bytes) -> Result<Formula, NotDimacs>`, `read_lrat(bytes) -> Result<Vec<Step>, NotLrat>` | The two readers alone |
-| `replay(formula: Formula, steps: Vec<Step>) -> Result<(), Failure>` | Replays a certificate against a formula that you built. `Err` says which step failed and why, or that none derived the empty clause |
-| `check(formula, steps) -> bool` | `replay` without the reason |
-| `Checker::new(formula)`, `add(id, clause, &hints)`, `add_rat(id, clause, &hints, &resolvents)`, `remove(id)`, `is_refuted()` | A replay that you drive step by step. A step that is not accepted leaves its id free |
-
-Data: `Literal { variable: u32, negated: bool }`, or `Literal::from_dimacs(-3)`; `Clause = Vec<Literal>`; `Formula = Vec<Clause>`; `Step::Add { id, clause, hints, resolvents }`, where `resolvents` is empty but for RAT steps; `Step::Remove(id)`. Ids are `usize`. The formula's clauses get the ids 1, 2 and so on, so a hint 0 names no clause. Every reason prints with `{}`.
-
-## Prove your own function
-
-A function of yours can promise something about a certificate: [`example/`](example/src/lib.rt) has `follows_from`, with `ensures { result ≡ true → Entails premises [ conclusion ] }` after `ghost { from Rattle.unsatcert.specs use Entails };`. Write `Rattle.unsatcert.specs`, not the `specs` that messages print: in your crate `specs` is your own. The proof is [five lines](example/proofs/Lib.antt) and cites `holds_append` from `Rattle.unsatcert.specs.Lemmas`: a formula holds when each part holds. No clause promises acceptance, so `ensures { result ≡ true }` for a certificate that you hold cannot be proved. [docs/api.md](docs/api.md) shows the file.
-
-## Command line
+The `.sha256` shows only that the archive arrived whole. [gh](https://cli.github.com) 2.68 or later, after `gh auth login`, tells whether [our workflow](.github/workflows/release.yml) on GitHub made it from this tag. That workflow builds with all proofs and tests the program. Where a wrong verdict costs something, ask this before you unpack:
 
 ```sh
-curl -fLO https://github.com/BackendCat/unsatcert/releases/download/v0.3.0/unsatcert-0.3.0-linux-x86_64.tar.gz || exit 2
 gh attestation verify unsatcert-0.3.0-linux-x86_64.tar.gz --repo BackendCat/unsatcert \
-  --signer-workflow BackendCat/unsatcert/.github/workflows/release.yml --source-ref refs/tags/v0.3.0 || exit 2
-tar -xf unsatcert-0.3.0-linux-x86_64.tar.gz || exit 2
-unsatcert-0.3.0-linux-x86_64/unsatcert_cli formula.cnf certificate.lrat
+  --signer-workflow BackendCat/unsatcert/.github/workflows/release.yml --source-ref refs/tags/v0.3.0
 ```
 
-This is one static file for Linux on an x86-64-v3 processor. The second command asks whether [our workflow](.github/workflows/release.yml) on GitHub made it from this tag. That workflow builds with all proofs and tests the program. The command needs [gh](https://cli.github.com) 2.68 or later and `gh auth login`. The separate `.sha256` beside the archive shows only that it arrived whole.
+For a program in Rattle, see [the library](#library).
+
+## Command line
 
 | Exit status | Meaning |
 |---|---|
@@ -182,6 +116,99 @@ cmp -s wanted actual || exit 2
 Keep the files immutable through publication, since a name can change after the check.
 The proof may have an ignored tail or come from another run, even when the result is right.
 Check the encoding against a known failing case, since inconsistent assumptions can prove every property.
+
+## Library
+
+Here `x` and `not x` are the clauses 1 and 2. The first certificate adds the empty clause as clause 3, from the hints 1 and 2. The second gives one hint only:
+
+```rust
+#![targets("x86_64-linux")]
+
+use unsatcert::{Literal, Step, replay};
+
+#[unconfined] // allows printing
+fn main() {
+    let x = Literal { variable: 1, negated: false };
+    let not_x = Literal { variable: 1, negated: true };
+    let formula = vec![vec![x], vec![not_x]];
+
+    let derives_empty_clause = vec![Step::Add { id: 3, clause: vec![], hints: vec![1, 2], resolvents: vec![] }];
+    println!("{:?}", replay(formula.clone(), derives_empty_clause));
+
+    let one_hint_short = vec![Step::Add { id: 3, clause: vec![], hints: vec![1], resolvents: vec![] }];
+    if let Err(failure) = replay(formula, one_hint_short) {
+        println!("{failure}");
+    }
+}
+```
+
+It prints:
+
+```text
+Ok(())
+step 0, clause 3: the hints end without a conflict
+```
+
+You need Rattle at commit `3237c1496bb7566637d2bacf51c67d8c984d4e56`: [rattle-prebuilt](https://github.com/BackendCat/rattle-prebuilt) has it built, unofficially, or [build it](https://github.com/anthropics/rattle/blob/3237c1496bb7566637d2bacf51c67d8c984d4e56/rattle/README.md#building-from-source), which its README gives four to six hours on 12 cores, with 32 GiB of memory. You also need an x86-64-v3 processor and [Bazelisk](https://bazel.build/install/bazelisk) as `bazel`.
+
+Then make a folder with six files. `.bazelversion` and `.bazelrc` are copies of the ones in this repository, and `src/main.rt` is the example above. `MODULE.bazel` names both dependencies:
+
+```starlark
+bazel_dep(name = "unsatcert")
+git_override(
+    module_name = "unsatcert",
+    remote = "https://github.com/BackendCat/unsatcert.git",
+    tag = "v0.3.0",
+)
+
+bazel_dep(name = "rattle")
+local_path_override(
+    module_name = "rattle",
+    # the rattle/ folder in the checkout
+    path = "/path/to/rattle/rattle",
+)
+```
+
+`proofs/Lib.antt` has these three lines. Without them the build refuses even an `x + 1` that cannot overflow:
+
+```antt
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+pub from Rattle.core.specs.Lemmas.Auto use auto as default_tactic
+```
+
+`BUILD.bazel` describes the program:
+
+```starlark
+load(
+    "@rattle//bazel:rules.bzl",
+    "rattle_binary",
+)
+
+rattle_binary(
+    name = "program",
+    deps = [
+        "@unsatcert//:unsatcert",
+        "@rattle//library/std",
+    ],
+)
+```
+
+`bazel run //:program` proves, compiles and runs it. The first run also checks Rattle's library: minutes, up to 14 GiB.
+
+| Call | Effect |
+|---|---|
+| `verify(formula: &[u8], certificate: &[u8]) -> Result<(), Refusal>` | Checks the bytes of a DIMACS file against those of an LRAT certificate, text or binary. It never holds the whole certificate as steps |
+| `read_dimacs(bytes) -> Result<Formula, NotDimacs>`, `read_lrat(bytes) -> Result<Vec<Step>, NotLrat>` | The two readers alone |
+| `replay(formula: Formula, steps: Vec<Step>) -> Result<(), Failure>` | Replays a certificate against a formula that you built. `Err` says which step failed and why, or that none derived the empty clause |
+| `check(formula, steps) -> bool` | `replay` without the reason |
+| `Checker::new(formula)`, `add(id, clause, &hints)`, `add_rat(id, clause, &hints, &resolvents)`, `remove(id)`, `is_refuted()` | A replay that you drive step by step. A step that is not accepted leaves its id free |
+
+Data: `Literal { variable: u32, negated: bool }`, or `Literal::from_dimacs(-3)`; `Clause = Vec<Literal>`; `Formula = Vec<Clause>`; `Step::Add { id, clause, hints, resolvents }`, where `resolvents` is empty but for RAT steps; `Step::Remove(id)`. Ids are `usize`. The formula's clauses get the ids 1, 2 and so on, so a hint 0 names no clause. Every reason prints with `{}`.
+
+## Prove your own function
+
+A function of yours can promise something about a certificate: [`example/`](example/src/lib.rt) has `follows_from`, with `ensures { result ≡ true → Entails premises [ conclusion ] }` after `ghost { from Rattle.unsatcert.specs use Entails };`. Write `Rattle.unsatcert.specs`, not the `specs` that messages print: in your crate `specs` is your own. The proof is [five lines](example/proofs/Lib.antt) and cites `holds_append` from `Rattle.unsatcert.specs.Lemmas`: a formula holds when each part holds. No clause promises acceptance, so `ensures { result ≡ true }` for a certificate that you hold cannot be proved. [docs/api.md](docs/api.md) shows the file.
 
 ## Guarantees
 
