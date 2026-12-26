@@ -21,7 +21,6 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          fetch-depth: 0 # tools/release.sh dates the archive by the last commit that changed more than the README
           persist-credentials: false
 
       - name: A tag names the version of MODULE.bazel
@@ -64,8 +63,8 @@ jobs:
           bazel build @unsatcert//checker:unsatcert @unsatcert//example:example @unsatcert//cli:unsatcert_cli
           bazel test @unsatcert//checker:unsatcert_test @unsatcert//example:example_test
 
-      - name: Archive of the program from the proved build
-        run: tools/release.sh "$VERSION" "$RUNNER_TEMP/workspace/bazel-bin/external/unsatcert+/cli/unsatcert_cli"
+      - name: Pack twice and try the example in an empty folder
+        run: tests/archive.sh "$VERSION" "$RUNNER_TEMP/workspace/bazel-bin/external/unsatcert+/cli/unsatcert_cli"
 
       # Before anything of npm or of the other checkers runs here, since that could change the archive. A test that fails later still
       # ends this job, and then nothing is signed.
