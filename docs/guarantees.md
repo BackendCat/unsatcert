@@ -87,3 +87,7 @@ the program run on the one in the archive of the release. *Nothing*: we mean it,
 - **Compressed files, DRAT, FRAT, VeriPB, headers that are wrong.** Unpack first. Use CaDiCaL with `--lrat` or `drat-trim -L`. Check the source of a bad header.
 - **That `read_lrat` reads right.** It is only proved to return. Pass what it gives to `replay`, and build no other checker on it.
 - **Which words are on the standard error,** or that they stay. Ask for the status.
+
+## Rebuilding a release
+
+In a source checkout on Linux x86-64 with Bazelisk as bazel, Git, curl, zstd, GNU tar, gzip and a C toolchain, `tools/rebuild.sh vX.Y.Z` fetches the tag, checks the pinned Rattle compiler package, builds the program and compares the whole archive byte for byte with the download.
