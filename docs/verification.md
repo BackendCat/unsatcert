@@ -298,7 +298,7 @@ over 21 runs after one warmup. These runs were separate from the comparison abov
 | same, binary LRAT, 10.2 MB | 71.82 / 16224 | 71.98 / 16220 | 92.00 / 16220 |
 | 16 MiB comment before opposite units, ten-byte LRAT | 19.20 / 16836 | 18.90 / 16836 | 51.73 / 16836 |
 
-These measurements predate the block reader. The new executable is 184328 bytes.
+These measurements predate the block reader. The v0.4.0 executable is 190392 bytes.
 It feeds each certificate block to `Blocks` and, in digest mode, also to SHA-256. Both modes
 continue to EOF even after an empty clause. Digest mode adds 156 output bytes.
 Neither mode reopens either path.
