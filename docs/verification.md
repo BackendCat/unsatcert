@@ -48,6 +48,14 @@ says so: `result ≡ true → Entails premises [ conclusion ]`.
 The proved build of `checker/`, `example/` and `cli/` passes with no axiom, no `unproved` module and no `partial`
 function in the library; `checker/` and `example/` are `#![total]`.
 
+The command uses `judge_files`, `judge` and `read_certificate`.
+`Blocks::new` links a clean initial state to the formula bytes.
+`push` preserves that formula and cannot clear a recorded error.
+A successful `finish` requires a clean state and proves that the stored
+formula has no satisfying assignment. These clauses leave the choice of
+steps open. The separate call to `verify` with an empty certificate
+decides whether to try printing the empty-clause note.
+
 `main` in `cli/` has two clauses over its system call log. Read their definitions in
 [cli/specs/Lib.antt](../cli/specs/Lib.antt). After the program name, two paths select a plain answer.
 With a leading `--digest` and two more, `paths_in` selects a digest answer for those two paths. For any other
@@ -108,7 +116,7 @@ The tests that close or fill the output are about how the program behaves then. 
   2, even all of it but the line feed. So ask for exit status 0. If another program changes the formula's file while it is read,
   the verdict is about the bytes that the reads gave.
 - The LRAT readers, text and binary. They are proved to return without a panic, not to read right. No theorem needs it, because
-  `replay` is proved for any steps: a reader that is wrong can lose a verdict and never make one. That also covers how the two
+  the positive contracts for both `Blocks` and `replay` hold regardless of the steps selected. That also covers how the two
   forms are told apart. The text reader lets a step span lines, with comments between, which the reference model of the tests
   does not.
 - What `read_dimacs` refuses. It is proved that what it accepts is described by `Dimacs`, not that it accepts all that is. It
@@ -323,7 +331,7 @@ does the same to six definitions of the specification.
   `unsatcert/types.antt` is written by hand: it stands in for the types that the compiler generates from `src/`. The
   proved build does not read it.
 - `example/` -- `follows_from`, a small use of `check` with a theorem of its own.
-- `cli/` -- the command-line program, a `main` around `verify`, with `specs/` and `proofs/` of its own.
+- `cli/` -- the command-line program, a `main` around the block reader, with `specs/` and `proofs/` of its own.
 - `tests/` -- as above.
 
 ## Related work

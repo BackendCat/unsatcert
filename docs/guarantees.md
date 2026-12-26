@@ -4,17 +4,22 @@ The rows are about version 0.4.0. *Proof*: AnTT checked the contract that is nam
 proofs. *Tests* are named `file: function` or by the name of the case, in `checker/src/tests.rt` and `tests/`. Those of
 the program run on the one in the archive of the release. *Nothing*: we mean it, and no check of ours holds it.
 
-**The proofs say when `VERIFIED` is right, and never that it comes.** A checker that refuses everything keeps them all. That good certificates are taken is tested.
+**The proofs say when `VERIFIED` is right, and never that it comes.** Rejecting every certificate would still meet the soundness contracts. That good certificates are taken is tested.
 
 ## From a file to a status
 
 | Step | Check |
 |---|---|
-| Paths to complete reads | Proved for the calls in `Inputs`. Trust the OS and keep the files stable. |
+| Paths to complete reads | For a verdict, `Inputs` requires a read through EOF on each path. Trust the OS and keep the files stable. |
 | Formula bytes to ordered clauses | Proved by `read_dimacs`. Two readings agree by `describes_one`. |
-| Clauses and certificate to a positive answer | Proved by `replay` and `UnsatisfiableText`. Acceptance of good input is tested. |
+| Certificate blocks to a positive answer | The command calls `read_certificate`. It uses `Blocks::new`, `push` and `finish`. Success implies `UnsatisfiableText` for the formula bytes. The proof allows a reader that skips certificate steps. Acceptance and agreement across block boundaries are tested. |
 | Verdict to status with two files | Proved by `Delivered`. Status 0 needs a complete verified line. Status 1 needs a complete refusal. Both include any digest lines. `delivered` accepts a write exactly when the count matches the full length. `exit_status` keeps the exact judge code and gives 2 for an error. |
 | Status 2 and the receiving process | Specific error paths are tested. The proof allows giving up. Trust the receiver to check the status and save the bytes. |
+
+`Delivered` requires a matching full write in the log. It does not
+require that write to be unique. A refusal reason need only be printable,
+so even an empty reason meets the contract. A program that always exits
+with 2 would meet the return clause of `main`.
 
 ## Promises
 
@@ -26,8 +31,8 @@ the program run on the one in the archive of the release. *Nothing*: we mean it,
 | With `--digest` the first SHA-256 in a verified answer is of those very bytes. The second is of all bytes read from the certificate path | proof | `IsRefuted` shares `Inputs` with `UnsatisfiableText` and `answer` |
 | Both hashes also cover the complete reads on a refusal, including any unused suffix | proof | `IsRefusal`, `ReadFile`, `IsWholeFile` |
 | If `verify` returns `Ok`, the formula bytes describe an unsatisfiable formula | proof | `verify` (`UnsatisfiableText`) |
-| Nothing in a certificate can bring about a wrong `VERIFIED`: not a wrong step, a wrong format, new variables or deletions | proof | `replay`, which holds for any steps |
-| Both files were read to EOF. A failed read cannot stand for EOF | proof | `IsWholeFile` |
+| Nothing in a certificate can bring about a wrong `VERIFIED`: not a wrong step, a wrong format, new variables or deletions | proof | `read_certificate` for the command, `replay` for a supplied list of steps |
+| For a verdict both files were read to EOF. A failed read cannot stand for EOF | proof | `IsWholeFile` |
 | A formula is read as [`Dimacs.antt`](../checker/specs/Dimacs.antt) says, or refused. It is never read as another one, and a text describes one formula at most | proof | `read_dimacs`; `describes_one` |
 | A file with fewer or more clauses than its header says, or with a last clause without its 0, is refused, so most cut files are | proof | `clause_count`, `clauses`; `refusals.test.mts: wrong clause count`, `open last clause` |
 | A number that is too large is refused, and doesn't become another variable | proof, tests | `in_range`; `refusals.test.mts: count above a solver's limit` |

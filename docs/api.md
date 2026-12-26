@@ -57,7 +57,7 @@ rattle_binary(
 |---|---|---|
 | `verify(formula, certificate)` | `(&[u8], &[u8]) -> Result<(), Refusal>` | `result ≡ Ok tt → UnsatisfiableText formula.now` |
 | `Blocks::new(formula)` | `(&[u8]) -> Blocks` | `result.bad = None` implies that the bytes describe the stored formula |
-| `push(bytes)` | `(&mut Blocks, &[u8])` | Keeps the formula. A recorded error cannot disappear. |
+| `push(bytes)` | `(&mut Blocks, &[u8])` | Keeps the formula. Once an error is recorded, some error remains. Its identity is outside the contract. |
 | `finish()` | `(Blocks) -> Result<(), Refusal>` | `Ok` implies no prior error and unsatisfiability of the stored formula. |
 | `read_dimacs(bytes)` | `&[u8] -> Result<Formula, NotDimacs>` | `(formula : specs.Formula) → result ≡ Ok formula → Dimacs bytes.now formula` |
 | `read_lrat(bytes)` | `&[u8] -> Result<Vec<Step>, NotLrat>` | none: it returns, and does not panic |

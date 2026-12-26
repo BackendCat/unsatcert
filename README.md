@@ -96,8 +96,8 @@ s VERIFIED
 ```
 
 Each hash covers every byte read, including comments, line endings and unused
-certificate bytes. The program reads each file once and hashes its buffer.
-Without `--digest` it skips hashing. For a formula named `--digest` use `./--digest`.
+certificate bytes. The program holds the formula in memory and hashes the certificate
+as it reads each block. Without `--digest` it skips hashing the input bytes. For a formula named `--digest` use `./--digest`.
 
 Both comments and the unchanged verdict go in one write. A short write can
 leave any prefix, even `s VERIFIED` missing only its final LF after both
@@ -173,6 +173,7 @@ The first build checks the standard library and can use up to 14 GiB.
 | Call | Effect |
 |---|---|
 | `verify(formula: &[u8], certificate: &[u8]) -> Result<(), Refusal>` | Checks the bytes of a DIMACS file against those of an LRAT certificate, text or binary. It never holds the whole certificate as steps |
+| `Blocks::new(formula)`, `push(bytes)`, `finish()` | Supply the certificate one piece at a time in order. Call `finish` once for the verdict |
 | `read_dimacs(bytes) -> Result<Formula, NotDimacs>`, `read_lrat(bytes) -> Result<Vec<Step>, NotLrat>` | The two readers alone |
 | `replay(formula: Formula, steps: Vec<Step>) -> Result<(), Failure>` | Replays a certificate against a formula that you built. `Err` says which step failed and why, or that none derived the empty clause |
 | `check(formula, steps) -> bool` | `replay` without the reason |
@@ -245,3 +246,5 @@ Did it find something, or miss something? [Tell us](https://github.com/BackendCa
 ## License
 
 [MIT](LICENSE). The command uses [passhash](https://github.com/BackendCat/passhash) and includes its [SHA-256 port notice](tools/sha2-MIT).
+
+AI agents (Claude and Codex) wrote the code, the proofs and the texts. [docs/guarantees.md](docs/guarantees.md) says what is proved, what is tested and what is trusted.
