@@ -3,7 +3,8 @@ mod proofs ⦃this_target : ThisTarget⦄ where
 
 from Rattle.core.specs.Lemmas.Auto use auto
 from Rattle.example.crate.needs use follows_from-returns-goal
-from Rattle.unsatcert.specs use formula_holds
+from Rattle.unsatcert.specs use Assignment, Formula, formula_holds
+from Rattle.unsatcert.specs.Dimacs use Dimacs, UnsatisfiableText
 from Rattle.unsatcert.specs.Lemmas use holds_append
 from RattleGenerated.Prelude use [], ◌∷◌
 from std.Path use ap
