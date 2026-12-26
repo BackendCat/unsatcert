@@ -42,8 +42,7 @@ leaves its id free is tested (`accepts_a_step_again_under_the_id_of_a_rejected_o
 propagations, one for each step and one for each resolvent of a RAT step, every step fails with `TooManySkippedIds`, which no
 certificate comes near.
 
-`follows_from` in `example/src/lib.rt` builds on `check`. It answers whether a literal follows from some clauses, and its clause
-says so: `result ≡ true → Entails premises [ conclusion ]`.
+`follows_from` in `example/src/lib.rt` proves entailment on success. False means the steps did not establish it.
 
 The proved build of `checker/`, `example/` and `cli/` passes with no axiom, no `unproved` module and no `partial`
 function in the library; `checker/` and `example/` are `#![total]`.
