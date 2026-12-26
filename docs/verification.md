@@ -152,8 +152,8 @@ You need the Rattle compiler built from source at the pinned upstream commit
 Besides it: Linux on an x86-64-v3 processor, about 16 GiB of memory and 10 GB of disk for a proved build, gcc, and Bazelisk
 installed as `bazel` (the repository pins Bazel 9.3.1 in `.bazelversion`).
 
-From a fresh clone, point two untracked links at your checkout of upstream (`UPSTREAM` is its root; the compiler is
-`UPSTREAM/rattle/build/rattle`):
+In a fresh clone replace `UPSTREAM` throughout with the absolute checkout path.
+The compiler is `UPSTREAM/rattle/build/rattle`.
 
     mkdir .cache
     ln -s UPSTREAM/rattle .cache/rattle      # MODULE.bazel overrides the module `rattle` with this path
