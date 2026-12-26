@@ -19,7 +19,7 @@ from native.List use length
 from std.Bool use Bool, cond, false, not, true, ◌&&◌, ◌||◌
 from std.List use List, [], map, ◌++◌, ◌∷◌
 from std.Option use Option, none, some
-from std.Path use ◌≡◌
+from std.Path use refl, ◌≡◌
 from Rattle.unsatcert.specs use Clause, Formula, Unsatisfiable
 from Rattle.unsatcert.types use Literal
 
@@ -144,3 +144,7 @@ pub record Dimacs (text : Text) (formula : Formula) : Type 0 where
 -- THE CLAIM ABOUT A FILE: it is a DIMACS file, and no assignment satisfies the formula that it describes.
 abbrev pub UnsatisfiableText : Text → Type 0
 UnsatisfiableText text = (formula : Formula) × Dimacs text formula × Unsatisfiable formula
+
+-- A comment between words of a clause, with CRLF, a tab and no final newline.
+joined-lines : joined (content [ 49, 13, 10, 99, 10, 45, 50, 9, 48 ]) ≡ [ [ 49 ], [ 45, 50 ], [ 48 ] ]
+joined-lines = refl

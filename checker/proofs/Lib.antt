@@ -5,6 +5,7 @@ from Rattle.core.specs.Lemmas.Auto use auto, with_lists
 from Rattle.core.specs.Lemmas.Unsafe.Elements use drop_next, is_nil
 from Rattle.core.specs.Sequences.Slice use between
 from Rattle.unsatcert.crate.needs use
+  check-returns-goal,
   add_marks-fill-preserved-goal, dimacs-read_dimacs-loop-index-preserved-goal, dimacs-read_dimacs-returns-goal,
   dimacs-read_header-returns-goal, dimacs-without_return-returns-goal, dimacs-without_return-returns-then-word-eq13-goal,
   follows-loop-hint-preserved-goal, follows-loop-literal-preserved-goal,
@@ -32,7 +33,7 @@ from Rattle.unsatcert.specs.Reading use header, on_word, read, start, without_re
 from Rattle.unsatcert.types use dimacs-Reader
 from Rattle.unsatcert.types.dimacs-Phase use Reading
 from RattleGenerated.Prelude use
-  None, Ok, Some, [], false, inl, inr, length, not, refl, drop, take, true, ℕ, ◌++◌, ◌+◌, ◌-◌, ◌∷◌, ◌≡◌, ◌<◌, ◌≤◌
+  None, Ok, Err, Some, [], false, inl, inr, length, not, refl, drop, take, true, ℕ, ◌++◌, ◌+◌, ◌-◌, ◌∷◌, ◌≡◌, ◌<◌, ◌≤◌
 from native.List use drop_of_length-le, get_elem?, lengths, set
 from std.Bool use false≢true
 from std.List use append-nil, append_assoc
@@ -426,3 +427,10 @@ dimacs-read_dimacs-returns known formula accepted =
      ∙ at_end s known.borrow-on_word-2.new known.borrow-end_line-2.new word word_done
          (known.end_line-2.ensures.value known.in_ok-end_line-2.is)
      ∙ known.finish.ensures.value formula accepted)
+
+-- The binder checks the actual return expression. It must be the success bit
+-- of the replay call, in both directions, even when that bit is false.
+pub check-returns {𝓁} : check-returns-goal {𝓁}
+check-returns known =
+  let bit : known.is_ok.result ≡ elim known.replay.result [ Ok _ ↦ true | Err _ ↦ false ] = known.is_ok.ensures.value in
+  λ (ok : known.is_ok.result ≡ true). known.replay.ensures.value (grind (ok, bit))

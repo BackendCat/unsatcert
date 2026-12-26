@@ -55,7 +55,7 @@ the program run on the one in the archive of the release. *Nothing*: we mean it,
 | Until a RAT step is accepted, each clause that `add` accepts follows from the formula | proof | `add` (`derived`) |
 | A step that is not accepted changes nothing that a later one can see, and leaves its id free | proof for the formula, tests for the rest | `add`; `a_rejected_step_leaves_no_values_for_the_next`, `accepts_a_step_again_under_the_id_of_a_rejected_one` |
 | No input makes a call panic or run for ever, nothing is printed or opened. Not if memory runs out | proof | `#![total]` |
-| `check`, `replay` and `verify` agree on one formula and certificate | proof for `check` and `replay`, tests for `verify` | `check`; `verifies_the_bytes_of_two_files` |
+| `check`, `replay` and `verify` agree on one formula and certificate | proof that `check` returns the success bit of the `replay` it calls, tests for `verify` | `check-returns` in `checker/proofs/Lib.antt`, `check`; `verifies_the_bytes_of_two_files` |
 
 ## Together
 
