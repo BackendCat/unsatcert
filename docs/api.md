@@ -151,7 +151,7 @@ counting from 0 in `steps` and `id` from the step itself. All of them print with
 
 `Failure::NoEmptyClause` is printed as "the certificate ends without the empty clause".
 
-A hint too few in a certificate without RAT steps mostly shows as `ResolventNotRefuted`, since nothing in LRAT marks a RAT step.
+A missing hint may be redundant or leave a later hint non-unit. Exhaustion can give `NoConflict` for the empty clause or `ResolventNotRefuted` for another.
 
 ## Prove your own function
 
