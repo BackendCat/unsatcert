@@ -80,7 +80,7 @@ For a program in Rattle, see [the library](#library).
 | 2 | No verdict: it cannot read a file or write the verdict, or the formula is not DIMACS text |
 | any other | No verdict. A signal or the supervisor may have ended the run |
 
-Check status 0 for this invocation. `--version` and `--help` alone also exit 0.
+`--help` and `--version` alone return 0 on success and 2 on a failed write.
 `grep VERIFIED` matches refusals too. A formula with an empty clause needs no
 proof step, and the note on standard error can be lost. Replay can stop at the
 first refutation. Success proves UNSAT even if the certificate ends in garbage.

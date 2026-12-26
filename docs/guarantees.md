@@ -58,7 +58,7 @@ with 2 would meet the return clause of `main`.
 | 1 means the certificate was refused. Unreadable inputs, bad DIMACS and wrong arguments give 2 | tests | `small.test.mts`; `refusals.test.mts: asks whether a DRAT proof is one`, `names the file that it cannot read`, `tells the usage for the wrong arguments` |
 | Low memory tests require empty stdout and a status outside 0 and 1 | tests at 200000, 300000 and 400000 KiB | `refusals.test.mts: gives no verdict in ... KB of memory` |
 | With 307200000 bytes of address space, a 128 MiB certificate ending in an unused tail is hashed in full for the two-unit test | test | `digest.test.mts: hashes a long unused certificate tail under the same memory limit` |
-| `--version` prints the version, and `--help` that and the usage, on standard output with status 0. Beside another argument they are none, but names of files | tests; proof that 0 without a verdict comes only for these two | `refusals.test.mts: tells its version, which is that of the module`; `IsQuestion` |
+| Alone, `--version` and `--help` return 0 on a successful write and 2 on failure. With other arguments they are file names | tests; proof that 0 without a verdict comes only for these two | `refusals.test.mts: tells its version, which is that of the module`; `IsQuestion` |
 | The program opens the two files to read, and changes, makes and sends nothing | proof | `IsNext` |
 | It ends, if both files do | **nothing**: `main` is not proved to end, `verify` is | `#![total]` in `checker/src/lib.rt` |
 | Paths may be non-UTF-8. A leading `--digest` is reserved. Use `./--digest` for a formula of that name | tests | `refusals.test.mts: reads a file whose name is not UTF-8`, `digest.test.mts: reads a formula named ./--digest` |
