@@ -197,13 +197,13 @@ near the end, check for a short write as well as a wrong format.
 `tests/run.sh` runs the proved build and its tests, the AnTT check, both sets of planted bugs, the model and the program on the
 hand-written certificates, the program's refusals, and the comparison with `lrat-trim` and CaDiCaL described below. A step whose
 tool is not named in the environment is skipped, and the large certificates are skipped unless `regenerate.sh --large` has made
-them. It also runs the README's example and compares what it prints. A run that skipped something exits 3 and says in how many
-steps (`--allow-skips` makes that 0). For the whole of it:
+them. It also compares README output. Failures give 1. With skips alone expect 3, or 0 with `--allow-skips`.
+For all checks:
 
     (cd UPSTREAM/antt && cargo build --release -p antt)          # the AnTT checker
     (cd UPSTREAM/rattle && bazel build --output_groups=code //library/{core,os,access,heap,global,alloc,std})
                                                                  # the library's interfaces, for a build without proofs
-    tests/certificates/regenerate.sh [--large]                   # builds CaDiCaL and lrat-trim, makes the certificates
+    tests/certificates/regenerate.sh --large                     # all sizes
     ln -s /path/to/passhash .cache/passhash                     # passhash v0.3.0 as pinned in MODULE.bazel
     tests/program/build.sh                                       # the program without proofs, into .cache/unsatcert_cli
 
@@ -213,8 +213,8 @@ steps (`--allow-skips` makes that 0). For the whole of it:
 For the proved program skip the unproved build and its links and set `UNSATCERT_PROGRAM` to the proved executable. `DIR` is a Bazel workspace whose `MODULE.bazel` depends on
 this module (`bazel_dep(name = "unsatcert")` with a `local_path_override` to this folder, and the same for `rattle`), so that
 Rattle's library proofs are checked once. See the [workflow](../.github/workflows/proved.yml).
-`BUILD_COMMAND` replaces `bazel` there. The scripts need `tsx`, git, make, GNU coreutils, `cmp`, `prlimit` and C and C++ compilers.
-`tests/check.sh` and `tests/mutants/` also run alone.
+`BUILD_COMMAND` replaces `bazel`. Install tsx, git, make, GNU coreutils, cmp, prlimit, Python 3, Perl, patch and C and C++ compilers.
+Set `ANTT_CHECK` before running `tests/check.sh` alone.
 
 - 51 `#[test]` functions in Rattle: accepting and rejecting certificates through `verify`, `replay`, `check` and `Checker`, one
   per rejection reason, the readers, and two for the example.
