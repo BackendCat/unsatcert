@@ -577,3 +577,18 @@ fn split_steps_and_comments()
     all_splits(b"d\x84");
     all_splits(b"");
 }
+
+#[test]
+fn long_hints_are_remembered_only_in_one_chain()
+    panics_only_if { ⊤ }
+{
+    let mut long = Vec::new();
+    for _ in 0..80 {
+        long.push(pos(1));
+    }
+    let mut checker = Checker::new(vec![long, vec![pos(2)], vec![neg(1)]]);
+    assert!(refuses(&mut checker, 4, vec![], &[1, 2, 1], Rejection::NoConflict));
+    assert!(refuses(&mut checker, 4, vec![], &[1, 1, 9], Rejection::UnknownHint { hint: 9 }));
+    assert!(adds(&mut checker, 4, vec![], &[1, 2, 1, 3]));
+    assert!(checker.is_refuted());
+}

@@ -8,13 +8,13 @@ from Rattle.unsatcert.crate.needs use
   check-returns-goal,
   add_marks-fill-preserved-goal, dimacs-read_dimacs-loop-index-preserved-goal, dimacs-read_dimacs-returns-goal,
   dimacs-read_header-returns-goal, dimacs-without_return-returns-goal, dimacs-without_return-returns-then-word-eq13-goal,
-  follows-loop-hint-preserved-goal, follows-loop-literal-preserved-goal,
+  follows-loop-hint-preserved-2-goal, follows-loop-literal-preserved-goal,
   follows-returns-in-Conflict-clause-derived-goal, follows-returns-then-is_false-clause-derived-goal,
   impl-Checker-add-invariant_of-self-2-goal, impl-Checker-add_rat-invariant_of-self-2-goal,
   impl-Checker-new-fill-preserved-goal, impl-Checker-new-invariant_of-result-goal, impl-Checker-new-loop-clause-init-goal,
   impl-Checker-new-loop-clause-preserved-goal, impl-Checker-remove-invariant_of-self-goal, mark-at-returns-clause-older,
   mark-returns-clause-older-goal, mark-returns-clause-written-goal, reserve-reserve-preserved-goal,
-  resolvent-loop-literal-preserved-goal, resolvent-returns-goal, resolvents_follow-returns-clause-joins-goal, widened-loop-hint-preserved-goal
+  resolvent-loop-literal-preserved-goal, resolvent-returns-goal, resolvents_follow-returns-clause-joins-goal, widened-loop-hint-preserved-2-goal
 from Rattle.unsatcert.crate.proofs.Chain use
   candidate_head, derive_conflict, derive_unit, entails_empty, formula_head, refuted, store_empty, store_gap, store_push
 from Rattle.unsatcert.crate.proofs.Describing use read_describes
@@ -114,8 +114,8 @@ follows-loop-literal-preserved known =
      (forced_records known.borrow-mark.new marks step literal.variable literal.negated formula candidate written after.0,
       after.1))
 
-pub follows-loop-hint-preserved {𝓁} : follows-loop-hint-preserved-goal {𝓁}
-follows-loop-hint-preserved known =
+pub follows-loop-hint-preserved-2 {𝓁} : follows-loop-hint-preserved-2-goal {𝓁}
+follows-loop-hint-preserved-2 known =
   let clause = known.in-Some-get-2.field-0 in
   let candidate = known.args.candidate.now in
   let marks = known.loop-hint.marks in
@@ -294,8 +294,8 @@ resolvents_follow-returns-clause-joins known _ =
         meets) in
   (some_literal, joins_on_first slots candidate pivot known.element-candidate.is all)
 
-pub widened-loop-hint-preserved {𝓁} : widened-loop-hint-preserved-goal {𝓁}
-widened-loop-hint-preserved known = elim known.after-match-get.branch [
+pub widened-loop-hint-preserved-2 {𝓁} : widened-loop-hint-preserved-2-goal {𝓁}
+widened-loop-hint-preserved-2 known = elim known.after-match-get.branch [
     inr way ↦ rw way.wide-is known.loop-hint.invariant
   | inl found ↦ elim found.after-match-false_negation.branch [
         inr way ↦ rw (found.wide-is, way.wide-is) known.loop-hint.invariant

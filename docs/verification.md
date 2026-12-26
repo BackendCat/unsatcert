@@ -128,8 +128,9 @@ The tests that close or fill the output are about how the program behaves then. 
   file can use up memory: 43 bytes that name variable 100000000 take 1.5 GB. The largest variable that the program reads,
   2147483647, would take 32 GiB. It keeps the formula and any unfinished certificate step, which can take the whole file. Bound both downloads before checking them. Running out of memory or stack is an abort and not a
   verdict. The program reserves 256 MB of addresses when it starts, so below `ulimit -v 270000` it crashes at once. Time can
-  grow with the square of a file's size, for example when long clauses are hinted again and again: a formula and a certificate
-  of 440 KB together, made for that, took 3 s.
+  grow with the square of a file's size. Different steps can use the same long clause, and a RAT step may visit every stored
+  clause. Within one chain of hints, the checker scans each clause of at least 64 literals only once. To reach a repeat it
+  must have found a unit and set it true. Later units cannot change that value without a conflict ending the chain.
 
 ## Building and the program
 
