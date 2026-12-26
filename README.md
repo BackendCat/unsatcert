@@ -45,11 +45,15 @@ step 0, clause 3: the hints end without a conflict
 
 For the command alone, take the [ready program](#command-line). For the library you need Rattle at commit `3237c1496bb7566637d2bacf51c67d8c984d4e56`: [rattle-prebuilt](https://github.com/BackendCat/rattle-prebuilt) has it built, unofficially, or [build it](https://github.com/anthropics/rattle/blob/3237c1496bb7566637d2bacf51c67d8c984d4e56/rattle/README.md#building-from-source), which its README gives four to six hours on 12 cores, with 32 GiB of memory. You also need an x86-64-v3 processor and [Bazelisk](https://bazel.build/install/bazelisk) as `bazel`.
 
-Then make a folder with six files. `.bazelversion` and `.bazelrc` are copies of the ones in this repository, and `src/main.rt` is the example above. `MODULE.bazel` names both dependencies, here 0.3.0 (unreleased) from a checkout:
+Then make a folder with six files. `.bazelversion` and `.bazelrc` are copies of the ones in this repository, and `src/main.rt` is the example above. `MODULE.bazel` names both dependencies:
 
 ```starlark
 bazel_dep(name = "unsatcert")
-local_path_override(module_name = "unsatcert", path = "/path/to/unsatcert")
+git_override(
+    module_name = "unsatcert",
+    remote = "https://github.com/BackendCat/unsatcert.git",
+    tag = "v0.3.0",
+)
 
 bazel_dep(name = "rattle")
 local_path_override(
@@ -104,15 +108,12 @@ A function of yours can promise something about a certificate: [`example/`](exam
 
 ## Command line
 
-The released 0.2.1 has the two-file command. For `--digest` and the gate below,
-[build 0.3.0 from source](docs/verification.md#building-and-the-program).
-
 ```sh
-curl -fLO https://github.com/BackendCat/unsatcert/releases/download/v0.2.1/unsatcert-0.2.1-linux-x86_64.tar.gz || exit 2
-gh attestation verify unsatcert-0.2.1-linux-x86_64.tar.gz --repo BackendCat/unsatcert \
-  --signer-workflow BackendCat/unsatcert/.github/workflows/release.yml --source-ref refs/tags/v0.2.1 || exit 2
-tar -xf unsatcert-0.2.1-linux-x86_64.tar.gz || exit 2
-unsatcert-0.2.1-linux-x86_64/unsatcert_cli formula.cnf certificate.lrat
+curl -fLO https://github.com/BackendCat/unsatcert/releases/download/v0.3.0/unsatcert-0.3.0-linux-x86_64.tar.gz || exit 2
+gh attestation verify unsatcert-0.3.0-linux-x86_64.tar.gz --repo BackendCat/unsatcert \
+  --signer-workflow BackendCat/unsatcert/.github/workflows/release.yml --source-ref refs/tags/v0.3.0 || exit 2
+tar -xf unsatcert-0.3.0-linux-x86_64.tar.gz || exit 2
+unsatcert-0.3.0-linux-x86_64/unsatcert_cli formula.cnf certificate.lrat
 ```
 
 This is one static file for Linux on an x86-64-v3 processor. The second command asks whether [our workflow](.github/workflows/release.yml) on GitHub made it from this tag. That workflow builds with all proofs and tests the program. The command needs [gh](https://cli.github.com) 2.68 or later and `gh auth login`. The separate `.sha256` beside the archive shows only that it arrived whole.

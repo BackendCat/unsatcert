@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.3.0 - unreleased
+## 0.3.0 - 2026-12-26
 
 - `unsatcert_cli --digest FORMULA.cnf CERTIFICATE.lrat` writes two SAT comments before the usual verdict.
   Each gives the SHA-256 of one complete input, formula first. A single write covers all three lines.
