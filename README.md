@@ -17,7 +17,8 @@ Rattle is a research preview. The command is [one download](#install) for x86-64
 
 ## Example
 
-[Three talks, two rooms](example/rooms.cnf), all at the same hour. Cut the last step from [CaDiCaL 3.1.1's proof](example/rooms.lrat) and the empty clause is missing.
+Start with [Install](#install) for the checker and [three talks in two rooms](example/rooms.cnf).
+Cut the last [proof step](example/rooms.lrat) and the empty clause is missing.
 
 <!-- output of the next script -->
 ```text
@@ -42,7 +43,7 @@ The second call exits 1. It leaves the question open. A refused proof does not m
 
 Only the last command can give this checker's verdict. Conversion may take much more space than the trace. Stop on an error and discard any partial output. This checks unsatisfiability of the CNF. It cannot certify the converter or the history of the DRAT trace.
 
-- **FRAT** needs an elaborator such as [frat-rs](https://github.com/digama0/frat). Check the resulting LRAT with the matching CNF.
+- Give [frat-rs](https://github.com/digama0/frat) `elab` the FRAT, DIMACS and output paths. Check for LRAT. PR steps may need LPR.
 - **VeriPB** proofs need a [pseudo-Boolean checker](https://veripb.org/) and the matching input. A filename alone cannot identify any of these formats.
 
 ## Install
@@ -54,7 +55,7 @@ The command is one static file for Linux on an x86-64-v3 processor. The last thr
 curl -fLO "https://github.com/BackendCat/unsatcert/releases/download/v0.4.0/unsatcert-0.4.0-linux-x86_64.tar.gz{,.sha256}" &&
   sha256sum -c unsatcert-0.4.0-linux-x86_64.tar.gz.sha256 &&
   tar -xf unsatcert-0.4.0-linux-x86_64.tar.gz &&
-  cd unsatcert-0.4.0-linux-x86_64/examples &&
+  cd ./unsatcert-0.4.0-linux-x86_64/examples &&
   ../unsatcert_cli rooms.cnf rooms.lrat &&
   head -n 6 rooms.lrat > cut.lrat &&
   ../unsatcert_cli rooms.cnf cut.lrat
@@ -79,7 +80,7 @@ For a program in Rattle, see [the library](#library).
 | 2 | No verdict: it cannot read a file or write the verdict, or the formula is not DIMACS text |
 | any other | No verdict. A signal or the supervisor may have ended the run |
 
-Check status 0 for this invocation. `--version` and `--help` alone also exit 0.
+`--help` and `--version` alone return 0 on success and 2 on a failed write.
 `grep VERIFIED` matches refusals too. A formula with an empty clause needs no
 proof step, and the note on standard error can be lost. Replay can stop at the
 first refutation. Success proves UNSAT even if the certificate ends in garbage.
@@ -179,7 +180,7 @@ The first build checks the standard library and can use up to 14 GiB.
 | `read_dimacs(bytes) -> Result<Formula, NotDimacs>`, `read_lrat(bytes) -> Result<Vec<Step>, NotLrat>` | The two readers alone |
 | `replay(formula: Formula, steps: Vec<Step>) -> Result<(), Failure>` | Replays a certificate against a formula that you built. `Err` says which step failed and why, or that none derived the empty clause |
 | `check(formula, steps) -> bool` | `replay` without the reason |
-| `Checker::new(formula)`, `add(id, clause, &hints)`, `add_rat(id, clause, &hints, &resolvents)`, `remove(id)`, `is_refuted()` | A replay that you drive step by step. A step that is not accepted leaves its id free |
+| `Checker::new(formula)`, `add(id, clause, &hints)`, `add_rat(id, clause, &hints, &resolvents)`, `remove(id)`, `is_refuted()` | A replay that you drive step by step. Rejection consumes no new id. Used ids stay taken |
 
 Data: `Literal { variable: u32, negated: bool }`, or `Literal::from_dimacs(-3)`; `Clause = Vec<Literal>`; `Formula = Vec<Clause>`; `Step::Add { id, clause, hints, resolvents }`, where `resolvents` is empty but for RAT steps; `Step::Remove(id)`. Ids are `usize`. The formula's clauses get the ids 1, 2 and so on, so a hint 0 names no clause. Every reason prints with `{}`.
 
@@ -198,7 +199,7 @@ In a build with proofs, the compiler has checked these for every input:
 - If `read_dimacs` returns a formula, it is the one that the bytes describe.
 - If `replay` returns `Ok`, or `check` returns `true`, every assignment makes some clause of the formula false.
 - If `is_refuted` returns `true`, the same holds for the formula given to `Checker::new`, whatever was added and removed since.
-- If `add` returns `Ok`, and no RAT step was accepted before, the clause follows from the formula. A clause from a RAT step need not follow from it.
+- `add` proves entailment on success if `implied` holds. It starts true. Even a rejected `add_rat` need not preserve it by contract.
 - Every call returns, and none panics.
 
 Two short files say what these words mean: `Unsatisfiable` in [`checker/specs/Lib.antt`](checker/specs/Lib.antt), and what a DIMACS file says in [`checker/specs/Dimacs.antt`](checker/specs/Dimacs.antt).
@@ -215,7 +216,7 @@ Termination of the command and refusal reasons are tested.
 
 For the [cost of `--digest`](docs/verification.md#cost-of-digest), see the separate comparison with 0.2.1.
 
-Milliseconds, the median of 21 runs in which the programs took turns, on a laptop with a Core Ultra 9 285H:
+Median ms over 21 alternating runs on a Core Ultra 9 285H, 25 December 2026, before the block reader:
 
 | Certificate from CaDiCaL | unsatcert | [lrat-trim](https://github.com/arminbiere/lrat-trim) | [lrat-check](https://github.com/marijnheule/drat-trim) | [cake_lpr](https://github.com/tanyongkiam/cake_lpr) |
 |---|---|---|---|---|
@@ -224,15 +225,15 @@ Milliseconds, the median of 21 runs in which the programs took turns, on a lapto
 | random, 22.0 MB of text | 149 | 151 | 255 | 1771 |
 | the last one in binary, 10.2 MB | 117 | 128 | not read | 2264 |
 
-`lrat-trim` can also shorten certificates. `cake_lpr` is the other one here that is proved. [All ten files](docs/verification.md#speed).
+`lrat-trim` uses default trimming. [All ten files](docs/verification.md#speed) include `-S --no-trim` to check every addition.
 
 ## Limits
 
 - A refusal means only that this certificate was not accepted, not that the formula is satisfiable.
 - For an empty clause any readable certificate will do. Check the parsed formula if that matters. Even `-0` can end a clause.
-- A formula is one `p cnf` line that matches the clauses, then clauses that each end in 0. Words are separated by spaces and tabs, lines end with LF or CRLF, and a comment takes a whole line. Unpack and convert SATLIB inputs before recording their expected hashes. Regenerate a suspect file from its source. A refusal of a formula names no line.
+- Skip blank lines and comments. Start with a matching `p cnf` header. End each clause with 0. Use spaces or tabs between words and LF or CRLF between lines. The final newline is optional. Convert SATLIB inputs before recording hashes. A formula refusal names no line.
 - A 1 GB text certificate that repeatedly added and removed a unit clause took 2.0 seconds and 608 MiB on one Linux builder. With `--digest` it took 3.9 seconds and the same memory.
-- The command holds the formula and reads the certificate in 64 KiB blocks. One unfinished step with its comments can still take the whole file. Memory also grows with the largest variable number, at 16 bytes each, and with the largest id, at 24. A tiny file that names variable 100000000 takes 1.5 GB, and each step of a certificate can skip 2^24 variables (256 MB) or ids (384 MB). Running out of memory or stack aborts without a verdict. Under `ulimit -v`, the command needs 270000 to start.
+- The checker keeps the formula and reads 64 KiB blocks. An unfinished step can span the certificate. Allow about 270000 KiB to start. Slots cost 16 bytes per variable (1.5 GiB for 100000000) and 24 per id. One step can skip 2^24 variables (256 MiB) or ids (384 MiB). Exhausting memory or stack aborts without a verdict.
 - Time can grow with the square of the size of a file that was made to be slow. For files that you do not trust, limit their size, the memory and the time.
 - DRAT is not read; `drat-trim` turns it into LRAT. Binary certificates from CaDiCaL before 1.9.0 cannot be read.
 - The Rattle compiler is not itself verified; its [threat model](https://github.com/anthropics/rattle/blob/3237c1496bb7566637d2bacf51c67d8c984d4e56/rattle/docs/THREAT_MODEL.md) lists what you trust.

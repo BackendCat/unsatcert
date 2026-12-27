@@ -27,23 +27,20 @@ The parts of `verify` promise the same for a caller who has a formula in memory:
 - `Checker`, step by step: if `is_refuted()` returns `true`, the formula that was given to `Checker::new` has no satisfying
   assignment, whatever calls to `add`, `add_rat` and `remove` came in between. That rests on the clauses of its five functions:
   `new` starts with this formula, no other one changes it, and `is_refuted` speaks of it.
-- `add` returning `Ok` means that the clause is entailed by the formula, as long as no RAT step was accepted. A clause from a
-  RAT step need not be entailed. From the first one on `implied` is false, and `add` promises nothing about single clauses.
+- `implied` starts true. `add` preserves it and proves entailment on success while it holds.
+  The `add_rat` contract allows it to become false even on rejection. Failed propagation can advance the stamp.
 
 The invariant behind RAT is `Keeps` in `checker/specs/Lib.antt`: if an assignment satisfies the formula, then some assignment,
 perhaps another one, satisfies every stored clause. A step that adds an entailed clause keeps that, a deletion keeps it, and
 `checker/proofs/Rat.antt` proves that a RAT step keeps it. With the empty clause in the store nothing satisfies the store, so
 nothing satisfies the formula.
 
-A step that is not accepted leaves no value for the next one to see, which the proofs need: each propagation records its values
-under a stamp of its own, and the checker's invariant is that every recorded stamp is older than the next one. That such a step
-leaves its id free is tested (`accepts_a_step_again_under_the_id_of_a_rejected_one`, and
-`a_rejected_step_leaves_no_values_for_the_next` for the values), not proved. The stamp is a `usize`: after 2^64 - 2
-propagations, one for each step and one for each resolvent of a RAT step, every step fails with `TooManySkippedIds`, which no
-certificate comes near.
+Rejection consumes no new id. Used ids stay taken after deletion. Each propagation uses a fresh stamp,
+so failed attempts leave no active values. Reuse of a fresh id is tested (`accepts_a_step_again_under_the_id_of_a_rejected_one` and
+`a_rejected_step_leaves_no_values_for_the_next` for values). At stamp exhaustion a direct `follows` call gives `TooManySkippedIds`.
+Deletion can still work.
 
-`follows_from` in `example/src/lib.rt` builds on `check`. It answers whether a literal follows from some clauses, and its clause
-says so: `result ≡ true → Entails premises [ conclusion ]`.
+`follows_from` in `example/src/lib.rt` proves entailment on success. False means the steps did not establish it.
 
 The proved build of `checker/`, `example/` and `cli/` passes with no axiom, no `unproved` module and no `partial`
 function in the library; `checker/` and `example/` are `#![total]`.
@@ -135,13 +132,11 @@ The tests that close or fill the output are about how the program behaves then. 
   It tries to warn on standard error. In digest mode even an unused certificate is hashed in full.
 - Deletion. Deleting any clause at any time keeps the theorem. Whether a deletion made sense is not checked.
 - Resources. The checker takes 16 bytes for each variable number up to the largest one so far, used or not, and one slot of 24
-  bytes for each id up to the largest. Each step of a certificate can skip 2^24 variables (256 MB) or ids (384 MB). So a small
-  file can use up memory: 43 bytes that name variable 100000000 take 1.5 GB. The largest variable that the program reads,
-  2147483647, would take 32 GiB. It keeps the formula and any unfinished certificate step, which can take the whole file. Bound both downloads before checking them. Running out of memory or stack is an abort and not a
-  verdict. The program reserves 256 MB of addresses when it starts, so below `ulimit -v 270000` it crashes at once. Time can
-  grow with the square of a file's size. Different steps can use the same long clause, and a RAT step may visit every stored
-  clause. Within one chain of hints, the checker scans each clause of at least 64 literals only once. To reach a repeat it
-  must have found a unit and set it true. Later units cannot change that value without a conflict ending the chain.
+  bytes per id. One step can skip 2^24 variables (256 MiB) or ids (384 MiB). DIMACS stops at 2147483647.
+  LRAT can name variable 2147483648. Variable 100000000 already needs about 1.5 GiB in slots. Allow about 270000 KiB to start.
+  Bound both files. The formula and an unfinished step can occupy their full sizes. Memory or stack exhaustion aborts without a verdict.
+  Time can grow quadratically. Steps can reuse long clauses and a RAT step may visit every stored
+  clause. Each propagation pass scans a hinted clause of at least 64 literals at most once. RAT widening can scan it again.
 
 ## Building and the program
 
@@ -154,8 +149,8 @@ You need the Rattle compiler built from source at the pinned upstream commit
 Besides it: Linux on an x86-64-v3 processor, about 16 GiB of memory and 10 GB of disk for a proved build, gcc, and Bazelisk
 installed as `bazel` (the repository pins Bazel 9.3.1 in `.bazelversion`).
 
-From a fresh clone, point two untracked links at your checkout of upstream (`UPSTREAM` is its root; the compiler is
-`UPSTREAM/rattle/build/rattle`):
+In a fresh clone replace `UPSTREAM` throughout with the absolute checkout path.
+The compiler is `UPSTREAM/rattle/build/rattle`.
 
     mkdir .cache
     ln -s UPSTREAM/rattle .cache/rattle      # MODULE.bazel overrides the module `rattle` with this path
@@ -165,16 +160,14 @@ From a fresh clone, point two untracked links at your checkout of upstream (`UPS
 Then:
 
     bazel build //checker:unsatcert //example:example //cli:unsatcert_cli   # the proofs; the first build also checks Rattle's library
-    bazel test //checker:unsatcert_test //example:example_test              # 51 #[test] functions, themselves proved safe
+    bazel test //checker:unsatcert_test //example:example_test    # 53 tests. Proofs allow failed assertions here.
     bazel-bin/cli/unsatcert_cli formula.cnf certificate.lrat
     bazel-bin/cli/unsatcert_cli --digest formula.cnf certificate.lrat
 
 On our machine the library proofs took 206 s the first time and the three crates 2 to 4 s each after that.
 
-How the released archive is made is in `.github/workflows/release.yml`. On GitHub's machines it makes the build with all proofs
-from a clean checkout, packs the program, and runs the program's tests and the comparison with CaDiCaL on what it unpacks from
-the archive. The planted bugs follow, and then a job of its own signs which workflow and which commit the archive is from. For a
-tag, it is attached to a draft that a person publishes. What this does not show is that the compiler is right: the workflow
+In `.github/workflows/release.yml`, signing waits for the proved build and the CaDiCaL comparison on the unpacked archive.
+Check the separate faults job before publishing the draft for a tag. The compiler itself must be trusted. The workflow
 downloads ours from [rattle-prebuilt](https://github.com/BackendCat/rattle-prebuilt) and checks its hash. On our laptop, a build
 without proofs gives the same bytes in two folders, and a repeated one with proofs too. `tools/release.sh` packs the same
 program into the same archive.
@@ -201,13 +194,13 @@ near the end, check for a short write as well as a wrong format.
 `tests/run.sh` runs the proved build and its tests, the AnTT check, both sets of planted bugs, the model and the program on the
 hand-written certificates, the program's refusals, and the comparison with `lrat-trim` and CaDiCaL described below. A step whose
 tool is not named in the environment is skipped, and the large certificates are skipped unless `regenerate.sh --large` has made
-them. It also runs the README's example and compares what it prints. A run that skipped something exits 3 and says in how many
-steps (`--allow-skips` makes that 0). For the whole of it:
+them. It also compares README output. Failures give 1. With skips alone expect 3, or 0 with `--allow-skips`.
+For all checks:
 
     (cd UPSTREAM/antt && cargo build --release -p antt)          # the AnTT checker
     (cd UPSTREAM/rattle && bazel build --output_groups=code //library/{core,os,access,heap,global,alloc,std})
                                                                  # the library's interfaces, for a build without proofs
-    tests/certificates/regenerate.sh [--large]                   # builds CaDiCaL and lrat-trim, makes the certificates
+    tests/certificates/regenerate.sh --large                     # all sizes
     ln -s /path/to/passhash .cache/passhash                     # passhash v0.3.0 as pinned in MODULE.bazel
     tests/program/build.sh                                       # the program without proofs, into .cache/unsatcert_cli
 
@@ -217,10 +210,10 @@ steps (`--allow-skips` makes that 0). For the whole of it:
 For the proved program skip the unproved build and its links and set `UNSATCERT_PROGRAM` to the proved executable. `DIR` is a Bazel workspace whose `MODULE.bazel` depends on
 this module (`bazel_dep(name = "unsatcert")` with a `local_path_override` to this folder, and the same for `rattle`), so that
 Rattle's library proofs are checked once. See the [workflow](../.github/workflows/proved.yml).
-`BUILD_COMMAND` replaces `bazel` there. The scripts need `tsx`, git, make, GNU coreutils, `cmp`, `prlimit` and C and C++ compilers.
-`tests/check.sh` and `tests/mutants/` also run alone.
+`BUILD_COMMAND` replaces `bazel`. Install tsx, git, make, GNU coreutils, cmp, prlimit, Python 3, Perl, patch and C and C++ compilers.
+Set `ANTT_CHECK` before running `tests/check.sh` alone.
 
-- 51 `#[test]` functions in Rattle: accepting and rejecting certificates through `verify`, `replay`, `check` and `Checker`, one
+- 53 `#[test]` functions in Rattle: accepting and rejecting certificates through `verify`, `replay`, `check` and `Checker`, one
   per rejection reason, the readers, and two for the example.
 - 42 hand-written certificates in `tests/certificates/small/`, each with the line that the program has to print, every number
   included. They run on a reference model written in TypeScript (`tests/model/`) and on the compiled program, where the exit
@@ -286,11 +279,10 @@ commands took turns, 21 rounds. The numbers are medians of the wall time in mill
 `--` stands where `lrat-check` does not accept the file: it reads no binary, and it refuses `parity-24`. With `-S --no-trim`
 `lrat-trim` checks every addition, as unsatcert does. By default it checks only those that the refutation needs. A run varies by
 a third and more on such a machine, so differences of a few percent mean nothing. `cake_lpr` ran with its default sizes of heap
-and stack. It took up to 883 MB of memory, and the others up to 34 MB. Most of the time of `lrat-check` goes into reading
-numbers with `fscanf`, so its distance says little about the checking.
+and stack. Peak RSS was 883 MiB for `cake_lpr` and at most 34 MiB for the others. `lrat-check` spent most time in `fscanf`.
 
-The files are from CaDiCaL 3.1.1. The checkers are at the commits named under "Running the checks", built as their makefiles
-say.
+CaDiCaL 3.1.1 supplied the files. See the external revisions above. Use `lrat-trim` at `4231949`.
+Version 0.2.0 rejects negative RAT antecedents when checking them.
 
 ### Cost of digest
 
@@ -304,7 +296,7 @@ over 21 runs after one warmup. These runs were separate from the comparison abov
 | same, binary LRAT, 10.2 MB | 71.82 / 16224 | 71.98 / 16220 | 92.00 / 16220 |
 | 16 MiB comment before opposite units, ten-byte LRAT | 19.20 / 16836 | 18.90 / 16836 | 51.73 / 16836 |
 
-These measurements predate the block reader. The new executable is 184328 bytes.
+These measurements predate the block reader. The v0.4.0 executable is 190392 bytes.
 It feeds each certificate block to `Blocks` and, in digest mode, also to SHA-256. Both modes
 continue to EOF even after an empty clause. Digest mode adds 156 output bytes.
 Neither mode reopens either path.
@@ -340,5 +332,5 @@ does the same to six definitions of the specification.
 list of clauses without ids or hints. This library checks LRAT, the format with ids, hints and deletions that solvers
 such as CaDiCaL write.
 
-Verified LRAT checkers exist outside Rattle: the one in ACL2's community books (`projects/sat/lrat`), `lrat_isa` in Isabelle,
+Verified LRAT checkers exist outside Rattle: the one in ACL2's community books (`projects/sat/lrat`), Isabelle's `lrat_isa` for the LRUP subset,
 `cake_lpr` in CakeML, whose format extends LRAT, and the one behind Lean's `bv_decide`.

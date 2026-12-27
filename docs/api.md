@@ -1,6 +1,6 @@
 # unsatcert: calls, clauses and names for proofs
 
-Every public item with its types and clauses, and what a caller proves on top of them. The clauses are the ones in
+Types, clauses and caller proofs. See
 `checker/src/lib.rt`, `checker/src/lrat.rt` and `checker/src/dimacs.rt`; the definitions they use are in `checker/specs/`.
 
 ## Build the library example
@@ -85,13 +85,13 @@ cannot name that variable.
 | `NotDimacs` | Cause |
 |---|---|
 | `StrayReturn` | a carriage return without a line feed behind it, in a comment too |
-| `NoHeader` | the first line that is not a comment is not `p cnf VARIABLES CLAUSES` |
+| `NoHeader` | the first nonblank, noncomment line is not `p cnf VARIABLES CLAUSES` |
 | `CountTooLarge` | a count in the header is above 2147483647 |
 | `WrongClauseCount` | the header gives another number of clauses |
 | `VariableAboveHeader` | a variable is above the header's number of variables |
 | `OpenClause` | the last clause does not end in 0 |
 | `NotALiteral` | a word after the header is not a number; a comment needs a line of its own |
-| `PercentLine` | a `%`, as at the end of SATLIB files |
+| `PercentLine` | a word after the header starts with `%` |
 
 ## From values
 
@@ -114,14 +114,14 @@ from that formula. `implied` starts as true. A program that never calls `add_rat
 that `add` accepts. `is_refuted` means the same in both cases. If `implied` is false, nothing is said: the clauses may still
 follow. In fact only a RAT step that `add_rat` accepts ends `implied`, but its clauses do not promise that. By them, a call that
 returns `Err` may end it too, so a proof cannot use `implied` behind any call of `add_rat`.
-That a step which is not accepted leaves its id free is tested (`accepts_a_step_again_under_the_id_of_a_rejected_one`), not
-proved. Every call returns and none panics, whatever the arguments.
+Rejection consumes no new id. A used id stays taken after deletion. See `accepts_a_step_again_under_the_id_of_a_rejected_one`.
+Every call returns without panic.
 
 The first clauses of a formula have the ids 1, 2 and so on, in order. A step takes an id above every id used before, at most
 2^24 above the next one. It may name new variables, at most 2^24 above the next one, which is the first above all in the formula
 and in the accepted steps. Steps that were not accepted do not count, and neither does the order of literals. The hints are ids of
-stored clauses, in the order of propagation: each must have all its literals false but one, or all of them false (the
-conflict). Hints after the conflict are not looked at. A clause with a literal and its negation needs no hints.
+stored clauses in propagation order. Count distinct literals that are not false. Zero gives conflict, one gives a unit and more fail the hint.
+Conflict ends the check. A clause with a literal and its negation needs no hints.
 
 `add_rat` first does what `add` does. If the hints end without a conflict, it tries a RAT step on the first literal of the
 clause: for each stored clause with the negation of that literal, it joins the two without that negation and propagates again,
@@ -145,17 +145,17 @@ counting from 0 in `steps` and `id` from the step itself. All of them print with
 | `TooManySkippedIds` | a step skips too many ids | `id` is more than 2^24 above the next one, or the checker has propagated 2^64 - 2 times |
 | `TooManySkippedVariables` | a step skips too many variables | a variable more than 2^24 above the next one |
 | `UnknownHint { hint }` | the hint 7 names no stored clause | a hint 0, a removed id, an id not yet added |
-| `HintNotUnit { hint }` | the hint 7 is not unit | the hinted clause has two literals that are not false |
+| `HintNotUnit { hint }` | the hint 7 is not unit | at least two distinct literals are not false |
 | `NoConflict` | the hints end without a conflict | the hints ran out; from `add_rat`, only for the empty clause |
 | `ResolventNotRefuted { clause }` | the hints end without a conflict, and the resolvent with clause 7 is not refuted | the hints ran out, and the step is no RAT step either, because of this stored clause |
 
 `Failure::NoEmptyClause` is printed as "the certificate ends without the empty clause".
 
-A hint too few in a certificate without RAT steps mostly shows as `ResolventNotRefuted`, since nothing in LRAT marks a RAT step.
+A missing hint may be redundant or leave a later hint non-unit. Exhaustion can give `NoConflict` for the empty clause or `ResolventNotRefuted` for another.
 
 ## Prove your own function
 
-[`example/`](../example/src/lib.rt) has `follows_from`, a function built on `check`. Its file begins with the line
+[`follows_from`](../example/src/lib.rt) uses `check`. Line 6 imports
 `ghost { from Rattle.unsatcert.specs use Entails };`, and its clause is
 `ensures { result ≡ true → Entails premises [ conclusion ] }`. The proofs folder of the same crate:
 
@@ -191,6 +191,6 @@ follows_from-returns known accepted a sat =
 
 ## First mistakes
 
-- A `Step::Add` without `resolvents` does not compile. Write `resolvents: vec![]` for a step that is no RAT step.
-- A hint 0 or one that counts from 0 gives `the hint 0 names no stored clause`, since the ids start at 1.
+- `Step` is `Add { id: usize, clause: Clause, hints: Vec<usize>, resolvents: Vec<Resolvent> }` or `Remove(usize)`.
+- A reached zero in the main hint list gives `UnknownHint`. A failed resolvent check gives `ResolventNotRefuted`.
 - In a clause, `self.now` of a `Checker` is a record since 0.2.0: write `self.now.formula` where 0.1 had `self.now`.

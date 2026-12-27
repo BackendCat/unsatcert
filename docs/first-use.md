@@ -2,7 +2,7 @@
 
 This caller uses the public unsatcert tag `v0.4.0`. Refusal includes an unfinished hint list. It cannot establish satisfiability. Wait for the transport to finish too. The separate proof imports holds_append to combine two sets of constraints under one assignment. It does not connect the network buffers to a solver.
 
-Start in an empty directory on x86-64 Linux with AVX2. Use Bash, Git, GCC, Python 3, curl,
+Start in an empty folder on x86-64-v3 Linux. Use Bash, Git, GCC, Python 3, curl,
 GNU tar, zstd, sha256sum and Bazelisk installed as `bazel`. The compiler
 archive is the unofficial Rattle build used in CI. The root module supplies
 all overrides, including those needed by dependencies.

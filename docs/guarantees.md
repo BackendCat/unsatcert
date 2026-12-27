@@ -44,10 +44,10 @@ with 2 would meet the return clause of `main`.
 
 | Promise | Held by | Where |
 |---|---|---|
-| What CaDiCaL 3.1.1 writes with `--lrat` is taken, text and binary, with new variables too | tests on 7 formulas; on our machine 6 more, the largest certificate 22 MB | `differential.mts: checkOriginal` |
+| Seven formulas use CaDiCaL text and its test conversion to binary. The gate also checks native binary | tests | `differential.mts: checkOriginal`, `gate.test.mts` |
 | Text and binary of one certificate get the same answer | tests | `small.test.mts`; `reads_the_same_steps_from_text_and_from_binary` |
 | What `drat-trim -L` makes of a DRAT proof is taken. Not if there are comments among the clauses, which drat-trim reads in another way | tests on the same formulas | `differential.mts: lratByDratTrim` |
-| A refusal names the step, the clause and the hint, or the byte where the certificate is no LRAT | tests, to the byte | `small.test.mts`, `refusals.test.mts` |
+| Refusals give a missing empty clause, parse offset or failed step with clause and reason. Some name a hint | tests, to the byte | `small.test.mts`, `refusals.test.mts` |
 
 **Use it in a script**
 
@@ -56,9 +56,9 @@ with 2 would meet the return clause of `main`.
 | Given two files, status 0 requires a full write through the LF of `s VERIFIED`. With `--digest` the same write starts with the formula and certificate comments, in that order. A short or failed write gives 2 | proof for the 0, tests for the 2 | `main` (`IsSaid`); `refusals.test.mts: full disk`, `closed output`, `digest.test.mts` (short writes) |
 | The [release gate](../README.md#release-gate) checks both identities, both statuses and the entire answer | tests | `gate.test.mts` with CaDiCaL 3.1.1, `tests/readme.sh` |
 | 1 means the certificate was refused. Unreadable inputs, bad DIMACS and wrong arguments give 2 | tests | `small.test.mts`; `refusals.test.mts: asks whether a DRAT proof is one`, `names the file that it cannot read`, `tells the usage for the wrong arguments` |
-| Too little memory gives no verdict and a status that is neither 0 nor 1: a signal, 133 or 139 in a shell, mostly without a message | tests, at 200, 300 and 400 MB | `refusals.test.mts: gives no verdict in ... KB of memory` |
+| Low memory tests require empty stdout and a status outside 0 and 1 | tests at 200000, 300000 and 400000 KiB | `refusals.test.mts: gives no verdict in ... KB of memory` |
 | With 307200000 bytes of address space, a 128 MiB certificate ending in an unused tail is hashed in full for the two-unit test | test | `digest.test.mts: hashes a long unused certificate tail under the same memory limit` |
-| `--version` prints the version, and `--help` that and the usage, on standard output with status 0. Beside another argument they are none, but names of files | tests; proof that 0 without a verdict comes only for these two | `refusals.test.mts: tells its version, which is that of the module`; `IsQuestion` |
+| Alone, `--version` and `--help` return 0 on a successful write and 2 on failure. With other arguments they are file names | tests; proof that 0 without a verdict comes only for these two | `refusals.test.mts: tells its version, which is that of the module`; `IsQuestion` |
 | The program opens the two files to read, and changes, makes and sends nothing | proof | `IsNext` |
 | It ends, if both files do | **nothing**: `main` is not proved to end, `verify` is | `#![total]` in `checker/src/lib.rt` |
 | Paths may be non-UTF-8. A leading `--digest` is reserved. Use `./--digest` for a formula of that name | tests | `refusals.test.mts: reads a file whose name is not UTF-8`, `digest.test.mts: reads a formula named ./--digest` |
@@ -68,8 +68,8 @@ with 2 would meet the return clause of `main`.
 | Promise | Held by | Where |
 |---|---|---|
 | `is_refuted()` is only true if the formula given to `new` has no solution, whatever was added and removed since | proof | `is_refuted` |
-| Until a RAT step is accepted, each clause that `add` accepts follows from the formula | proof | `add` (`derived`) |
-| A step that is not accepted changes nothing that a later one can see, and leaves its id free | proof for the formula, tests for the rest | `add`; `a_rejected_step_leaves_no_values_for_the_next`, `accepts_a_step_again_under_the_id_of_a_rejected_one` |
+| `add` preserves `implied` and proves entailment on success when it holds. `add_rat` can lose that guarantee even on rejection | proof | `add` (`derived`) |
+| Rejection consumes no new id. Used ids stay taken after deletion. Propagation can advance the stamp | proof for the formula, tests for the rest | `add`; `a_rejected_step_leaves_no_values_for_the_next`, `accepts_a_step_again_under_the_id_of_a_rejected_one` |
 | No input makes a call panic or run for ever, nothing is printed or opened. Not if memory runs out | proof | `#![total]` |
 | `check`, `replay` and `verify` agree on one formula and certificate | proof that `check` returns the success bit of the `replay` it calls, tests for `verify` | `check-returns` in `checker/proofs/Lib.antt`, `check`; `verifies_the_bytes_of_two_files` |
 
@@ -106,7 +106,7 @@ with 2 would meet the return clause of `main`.
 
 ## Rebuilding a release
 
-In a source checkout on Linux x86-64 with Bazelisk as bazel, Git, curl, zstd, GNU tar, gzip and a C toolchain, `tools/rebuild.sh vX.Y.Z` fetches the tag, checks the pinned Rattle compiler package, builds the program and compares the whole archive byte for byte with the download.
+On x86-64-v3 Linux with Bazelisk as bazel, file, Git, curl, zstd, GNU tar, gzip and C tools, `tools/rebuild.sh vX.Y.Z` fetches the tag, checks the pinned Rattle compiler package, builds the program and compares the whole archive byte for byte with the download.
 
 ## Using another release
 
