@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.4.1 - Unreleased
+## 0.4.1 - 2026-12-27
 
 The stream tests now check earlier verdicts. The guide explains how to run the examples and read a refusal.
 
