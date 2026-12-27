@@ -12,7 +12,7 @@ const root = fileURLToPath(new URL("../../", import.meta.url));
 const corpus = process.env.UNSATCERT_CORPUS_DIR ?? join(root, ".cache/corpus");
 const trim = resolve(corpus, "drat-trim/drat-trim");
 
-const block = readFileSync(join(root, "README.md"), "utf8").match(/\n(\.\/drat-trim [^\n]+\n  \.\/unsatcert_cli [^\n]+)\n/);
+const block = readFileSync(join(root, "README.md"), "utf8").match(/\n([ \t]*\.\/drat-trim [^\n]+\n[ \t]*\.\/unsatcert_cli [^\n]+)\n/);
 assert.ok(block);
 const recipe = block[1];
 

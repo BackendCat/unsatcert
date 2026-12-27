@@ -14,9 +14,9 @@ for document, name in (
     if f"\n{Path(name).read_text()}```\n" not in Path(document).read_text():
         raise SystemExit(f"{document} does not show {name} as it is")
 
-commands = Path("README.md").read_bytes().split(b"\n")
+commands = [line.split() for line in Path("README.md").read_text().splitlines()]
 for name in ("rooms.lrat", "cut.lrat"):
-    if f"$ ../unsatcert_cli rooms.cnf {name}".encode() not in commands:
+    if ["$", "../unsatcert_cli", "rooms.cnf", name] not in commands:
         raise SystemExit(f"README.md must show the checker path from examples for {name}")
 PY
 echo "README.md and docs/api.md show the examples and gate as they are"
