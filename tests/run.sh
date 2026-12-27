@@ -73,12 +73,12 @@ name="planted bugs are refused by the proved build"
 if [ -n "${UNSATCERT_WORKSPACE:-}" ]; then step "$name" "$root/tests/mutants/proved.sh"
 else skip "$name" "UNSATCERT_WORKSPACE is not set"; fi
 
-step "model on the hand-written certificates" tsx --test --test-reporter=dot "$root/tests/model/small.test.mts"
+step "hand-written certificates (model, plus program when configured)" tsx --test --test-reporter=dot "$root/tests/model/small.test.mts"
 
-name="compiled program: hand-written certificates and refusals"
+name="compiled program: digests, conversion, release gate and refusals"
 if [ -n "${UNSATCERT_PROGRAM:-}" ]; then
   step "verdict bytes from earlier releases" bash "$root/tests/program/archive.sh"
-  step "$name" tsx --test --test-reporter=dot "$root/tests/model/small.test.mts" "$root"/tests/program/*.test.mts
+  step "$name" tsx --test --test-reporter=dot "$root"/tests/program/*.test.mts
 else skip "$name" "UNSATCERT_PROGRAM is not set"; fi
 
 name="differential run on the solver's certificates"
