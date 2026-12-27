@@ -1,6 +1,6 @@
 # Check a solver reply across two buffers
 
-This caller uses the public unsatcert tag `v0.4.0`. Refusal includes an unfinished hint list. It cannot establish satisfiability. Wait for the transport to finish too. The separate proof imports holds_append to combine two sets of constraints under one assignment. It does not connect the network buffers to a solver.
+This caller uses the public unsatcert tag `v0.4.1`. Refusal includes an unfinished hint list. It cannot establish satisfiability. Wait for the transport to finish too. The separate proof imports holds_append to combine two sets of constraints under one assignment. It does not connect the network buffers to a solver.
 
 Start in an empty folder on x86-64-v3 Linux. Use Bash, Git, GCC, Python 3, curl,
 GNU tar, zstd, sha256sum and Bazelisk installed as `bazel`. The compiler
@@ -30,7 +30,7 @@ bazel_dep(name = "unsatcert")
 git_override(
     module_name = "unsatcert",
     remote = "https://github.com/BackendCat/unsatcert.git",
-    tag = "v0.4.0",
+    tag = "v0.4.1",
 )
 
 bazel_dep(name = "rattle")

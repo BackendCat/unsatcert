@@ -52,10 +52,10 @@ The command is one static file for Linux on an x86-64-v3 processor. The last thr
 
 <!-- script -->
 ```sh
-curl -fLO "https://github.com/BackendCat/unsatcert/releases/download/v0.4.0/unsatcert-0.4.0-linux-x86_64.tar.gz{,.sha256}" &&
-  sha256sum -c unsatcert-0.4.0-linux-x86_64.tar.gz.sha256 &&
-  tar -xf unsatcert-0.4.0-linux-x86_64.tar.gz &&
-  cd ./unsatcert-0.4.0-linux-x86_64/examples &&
+curl -fLO "https://github.com/BackendCat/unsatcert/releases/download/v0.4.1/unsatcert-0.4.1-linux-x86_64.tar.gz{,.sha256}" &&
+  sha256sum -c unsatcert-0.4.1-linux-x86_64.tar.gz.sha256 &&
+  tar -xf unsatcert-0.4.1-linux-x86_64.tar.gz &&
+  cd ./unsatcert-0.4.1-linux-x86_64/examples &&
   ../unsatcert_cli rooms.cnf rooms.lrat &&
   head -n 6 rooms.lrat > cut.lrat &&
   ../unsatcert_cli rooms.cnf cut.lrat
@@ -65,8 +65,8 @@ curl -fLO "https://github.com/BackendCat/unsatcert/releases/download/v0.4.0/unsa
 The `.sha256` shows only that the archive arrived whole. [gh](https://cli.github.com) 2.68 or later, after `gh auth login`, tells whether [our workflow](.github/workflows/release.yml) on GitHub made it from this tag. That workflow builds with all proofs and tests the program. Where a wrong verdict costs something, ask this before you unpack:
 
 ```sh
-gh attestation verify unsatcert-0.4.0-linux-x86_64.tar.gz --repo BackendCat/unsatcert \
-  --signer-workflow BackendCat/unsatcert/.github/workflows/release.yml --source-ref refs/tags/v0.4.0
+gh attestation verify unsatcert-0.4.1-linux-x86_64.tar.gz --repo BackendCat/unsatcert \
+  --signer-workflow BackendCat/unsatcert/.github/workflows/release.yml --source-ref refs/tags/v0.4.1
 ```
 
 For a program in Rattle, see [the library](#library).

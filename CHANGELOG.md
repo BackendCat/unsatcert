@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.4.1 - Unreleased
+
+The stream tests now check earlier verdicts. The guide explains how to run the examples and read a refusal.
+
 ## 0.4.0 - 2026-12-26
 
 The command now reads LRAT in blocks. It can check certificates much larger than memory when the formula, database, index and pending step with its comments fit.

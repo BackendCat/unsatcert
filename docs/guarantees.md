@@ -1,6 +1,6 @@
 # What unsatcert promises
 
-The rows are about version 0.4.0. *Proof*: AnTT checked the contract that is named, for every input, in a build with
+The rows are about version 0.4.1. *Proof*: AnTT checked the contract that is named, for every input, in a build with
 proofs. *Tests* are named `file: function` or by the name of the case, in `checker/src/tests.rt` and `tests/`. Those of
 the program run on the one in the archive of the release. *Nothing*: we mean it, and no check of ours holds it.
 
@@ -110,7 +110,7 @@ On x86-64-v3 Linux with Bazelisk as bazel, file, Git, curl, zstd, GNU tar, gzip 
 
 ## Using another release
 
-The [caller](first-use.md) pins v0.4.0. Within 0.x, public types, error cases
+The [caller](first-use.md) pins v0.4.1. Within 0.x, public types, error cases
 and proof imports may change between minor releases. Rebuild the caller
 and its proofs before upgrading. Check any file compatibility promises
 separately.

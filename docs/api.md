@@ -14,7 +14,7 @@ bazel_dep(name = "unsatcert")
 git_override(
     module_name = "unsatcert",
     remote = "https://github.com/BackendCat/unsatcert.git",
-    tag = "v0.4.0",
+    tag = "v0.4.1",
 )
 
 bazel_dep(name = "rattle")
