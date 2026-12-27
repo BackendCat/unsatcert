@@ -19,3 +19,11 @@ shows README.md example/refute/expected.txt
 shows docs/api.md example/proofs/Lib.antt
 shows README.md tests/program/gate.sh
 echo "README.md and docs/api.md show the examples and gate as they are"
+
+# Install leaves the reader in examples, with the checker one directory up.
+for proof in rooms.lrat cut.lrat; do
+  grep -Fxq "\$ ../unsatcert_cli rooms.cnf $proof" README.md || {
+    echo "README.md must show the checker path from examples for $proof" >&2
+    exit 1
+  }
+done

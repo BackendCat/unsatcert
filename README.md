@@ -22,10 +22,10 @@ Cut the last [proof step](example/rooms.lrat) and the empty clause is missing.
 
 <!-- output of the next script -->
 ```text
-$ unsatcert_cli rooms.cnf rooms.lrat
+$ ../unsatcert_cli rooms.cnf rooms.lrat
 s VERIFIED
 $ head -n 6 rooms.lrat > cut.lrat
-$ unsatcert_cli rooms.cnf cut.lrat
+$ ../unsatcert_cli rooms.cnf cut.lrat
 s NOT VERIFIED: the certificate ends without the empty clause
 ```
 
